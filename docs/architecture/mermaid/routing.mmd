@@ -1,0 +1,14 @@
+flowchart TD
+    start["App props\nuserLabel, onLogout"]
+    embedded{"Already inside\na router?"}
+    relative["Index: DraftingHomePage\nsections / approve / generate"]
+    browser["BrowserRouter"]
+    drafting["/t/:slug/drafting/* → same pages"]
+    root["/ and * → /t/demo/drafting"]
+
+    start --> embedded
+    embedded -->|yes| relative
+    embedded -->|no| browser
+    browser --> drafting
+    browser --> root
+    root --> drafting
