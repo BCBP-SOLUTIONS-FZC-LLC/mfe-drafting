@@ -10,29 +10,29 @@ We use [SemVer 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH` (e.g. `v1.2.3`).
 
 | Bump | When you change | Examples |
 |------|-----------------|----------|
-| **MAJOR** | Breaking change in the runtime contract (§ below) | Renaming the federation container (`app4`) or `remoteEntry.js`, removing `./App` or changing its props so the shell cannot mount it, dropping a shared singleton or raising `requiredVersion` so the shell cannot load it, removing `/healthz` or `/`, removing `VITE_APP1_URL`, changing the image listen port, removing `/t/:slug/drafting` route prefix without a migration |
-| **MINOR** | New backward-compatible capability | A new optional prop on `./App`, a new drafting route that does not remove an existing one, a new optional `VITE_*` build arg |
+| **MAJOR** | Breaking change in the runtime contract (§ below) | Renaming the federation container (`drafting`) or `remoteEntry.js`, removing `./App` or changing its props so the shell cannot mount it, dropping a shared singleton so the shell cannot load it, removing `/healthz` or `/`, removing `auth.signInUrl` from the runtime config contract, changing the image listen port, removing `/t/:slug/drafting` route prefix without a migration |
+| **MINOR** | New backward-compatible capability | A new optional prop on `./App`, a new drafting route that does not remove an existing one, a new optional field in `/config/runtime.json` |
 | **PATCH** | Backward-compatible fix | Screen, theme, or navigation bug fix, visual fix that does not change the federation contract, dependency bump with no observable behavior change, documentation-only correction |
 
 ### What counts as the runtime contract
 
 | In scope (SemVer applies) | Out of scope (may change without MAJOR) |
 |---------------------------|------------------------------------------|
-| Federation container `name` (`app4`), `filename` (`remoteEntry.js`), and `exposes['./App']` in `module-federation.config.ts` | Internal file layout under `src/`, component names that are not the exposed `./App`, CSS class names |
+| Federation container `name` (`drafting`), `filename` (`remoteEntry.js`), and the `./App` expose in `rsbuild.config.ts` | Internal file layout under `src/`, component names that are not the exposed `./App`, CSS class names |
 | Props `./App` accepts: optional `userLabel` (string) and optional `onLogout` (function) | Mock section, approval, and generation rows. They are fixture data, not an API |
 | Shared singletons and their `requiredVersion`: `react` `^19.3.0`, `react-dom` `^19.3.0`, `react-router-dom` `^7.18.4` | Patch-level upgrades inside those ranges |
-| When the shell already provides a router: index (overview), `sections/:sectionId`, `approve/:deliverableId`, and `generate/:jobId` under `/t/:slug/drafting/*`. When opened alone: `/` and unknown paths redirect to `/t/demo/drafting` | Copy, badge labels, and theme class names |
-| Build-time env `VITE_APP1_URL` (default `http://localhost:5001`): where logout sends the browser when the shell did not pass `onLogout` | The default itself. A production image must set the repository variable |
-| Image listen port **8080**, `GET /healthz` (plain `ok`), `GET /` (document with `id="app"`), `GET /remoteEntry.js` and `GET /mf-manifest.json` (no-cache), hashed files under `/assets/` | nginx config comments, cache headers on files other than the ones named here |
+| Routes `/drafting`, `/drafting/sections/:sectionId`, `/drafting/approve/:deliverableId`, and `/drafting/generate/:jobId`, under the workspace basename `/t/<slug>` when the URL has one. Opened alone, unknown paths redirect to `/drafting` | Copy, badge labels, and theme class names |
+| `auth.signInUrl` in `/config/runtime.json`: where logout sends the browser when the shell did not pass `onLogout` | The file mounted in a given environment. A production image must mount its own `runtime.json` |
+| Image listen port **8080**, `GET /healthz` (plain `ok`), `GET /` (document with `id="app"`), `GET /remoteEntry.js` (no-cache), hashed files under `/assets/` | nginx config comments, cache headers on files other than the ones named here |
 | `package.json` `version` once a tag exists — it must match the Git tag without the `v` | The npm package name. It is not published |
 
-`VITE_*` values are compiled into the browser bundle. They are public. Do not put secrets in them.
+Nothing environment-specific is compiled into the bundle. Do not put secrets in `runtime.json`; it is a public file.
 
 ### Guarantees
 
 - **Pre-`v1.0.0` (current status):** per [SemVer §4](https://semver.org/#spec-item-4), anything may change at any time while the major version is `0`.
 - **MAJOR (once `v1` ships):** breaking changes to the runtime contract ship as `v2.0.0` with migration notes in the CHANGELOG.
-- **MINOR:** safe to roll the image forward without changing the shell's import of `app4/App` or the shared React versions, unless you opt into a new capability.
+- **MINOR:** safe to roll the image forward without changing the shell's import of `drafting/App` or the shared React versions, unless you opt into a new capability.
 - **PATCH:** drop-in image replacement.
 
 ## Supported releases
@@ -44,7 +44,7 @@ We use [SemVer 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH` (e.g. `v1.2.3`).
 
 ## Consume a release
 
-Do not add this repository as an npm dependency. The shell loads `remoteEntry.js` from the origin you configure as `VITE_APP4_URL` in **web-shell**. You can also unpack the static tarball from the GitHub Release behind any static host that preserves the paths above.
+Do not add this repository as an npm dependency. The shell loads `remoteEntry.js` from the `drafting` entry in its remote manifest. You can also unpack the static tarball from the GitHub Release behind any static host that preserves the paths above.
 
 ### Pull and verify the image
 
@@ -72,7 +72,7 @@ Cosign verify identities (when release workflows are wired) follow the same patt
 2. Add `## [X.Y.Z] - YYYY-MM-DD` to [CHANGELOG.md](CHANGELOG.md) and move the `[Unreleased]` notes into it.
 3. Set `package.json` `version` to `X.Y.Z` (no `v`).
 4. Tag the commit: `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
-5. Set the GitHub Actions variable `VITE_APP1_URL` to the shell origin before the production build.
+5. Mount the environment's `/config/runtime.json` (including `auth.signInUrl`) when the image is deployed. The build does not bake that URL in.
 
 The workflow publishes the image, a CycloneDX SBOM, provenance, and `mfe-drafting_vX.Y.Z_dist.tar.gz` plus checksums when CI is present. It does not deploy a cluster.
 

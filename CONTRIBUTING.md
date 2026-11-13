@@ -26,12 +26,12 @@ The hook rejects:
 
 ## What a change has to keep true
 
-- Federation name stays `app4`, the expose stays `./App`, and the shared React ranges stay aligned with web-shell (`module-federation.config.ts`).
+- Federation name stays `drafting`, the expose stays `./App`, and React stays a strict singleton from the shell (`rsbuild.config.ts`).
 - `./App` keeps optional `userLabel` and `onLogout`. New required props are a breaking change ([VERSIONING.md](VERSIONING.md)).
-- Route prefix stays `/t/:slug/drafting/*` unless VERSIONING and the shell are updated together.
-- A new `VITE_*` variable is documented in [README.md](README.md) and given a Dockerfile `ARG` default when the image needs it.
-- `localStorage` stays limited to `bcbp.appTheme` and `bcbp.themeMode`.
-- nginx keeps `/healthz`, port 8080, and no-cache on `remoteEntry.js` and `mf-manifest.json`.
+- Remote routes stay `/drafting/*` under the workspace basename. The signed-in URL is still `/t/<slug>/drafting/…`. Changing that prefix is a breaking change ([VERSIONING.md](VERSIONING.md)).
+- A new runtime setting is documented in [README.md](README.md) and added to `public/config/runtime.json` and `config/runtime.local.json`. It is not a Docker build arg.
+- Theme preference stays on the SDK `storage('drafting')` keys `appTheme` and `themeMode`. Do not call `localStorage` directly.
+- nginx keeps `/healthz`, port 8080, and no-cache on `remoteEntry.js`.
 - Evidence grade badges remain above draft text on Review and Approval screens.
 
 ## Tests
@@ -47,8 +47,8 @@ The hook rejects:
 
 | You changed | Update |
 |---|---|
-| `src/`, dependencies, Dockerfile, nginx, Vite or federation config, `index.html` | `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) |
-| A route, prop, or `VITE_*` name | [README.md](README.md) and, if the contract moved, [VERSIONING.md](VERSIONING.md) |
+| `src/`, dependencies, Dockerfile, nginx, `rsbuild.config.ts`, `index.html` | `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) |
+| A route, prop, or runtime-config field | [README.md](README.md) and, if the contract moved, [VERSIONING.md](VERSIONING.md) |
 | A pipeline job | [docs/pipeline/README.md](docs/pipeline/README.md) and the matching runbook |
 
 ## Branches and commits

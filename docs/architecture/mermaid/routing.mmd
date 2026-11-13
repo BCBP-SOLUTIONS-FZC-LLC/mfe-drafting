@@ -3,8 +3,8 @@ flowchart TD
     embedded{"Already inside\na router?"}
     relative["Index: DraftingHomePage\nsections / approve / generate"]
     browser["BrowserRouter"]
-    drafting["/t/:slug/drafting/* → same pages"]
-    root["/ and * → /t/demo/drafting"]
+    drafting["/drafting/* under workspace basename"]
+    root["* → /drafting"]
 
     start --> embedded
     embedded -->|yes| relative

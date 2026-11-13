@@ -12,9 +12,6 @@ export default defineConfig({
     },
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
-    env: {
-      VITE_APP1_URL: 'http://localhost:5001',
-    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],

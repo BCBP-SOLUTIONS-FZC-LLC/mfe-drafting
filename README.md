@@ -8,15 +8,15 @@ Section drafting, AI assist, approval/sign, and automated generation remote for 
 
 | Piece | Role |
 |---|---|
-| `src/App.tsx` | Exposed module. Relative routes when a router already exists, otherwise its own `BrowserRouter` |
-| `src/layouts/AppShellLayout.tsx` | Sidebar (Drafting after Tenders), search, theme, logout |
-| `src/pages/DraftingHomePage.tsx` | Overview links into C9–C11 |
-| `src/pages/SectionWorkspacePage.tsx` | C9 draft/review workspace, unsupported claims, gaps, version conflict |
-| `src/components/drafting/AskAiDrawer.tsx` | C9a Ask AI (stream → verify → quota) |
-| `src/pages/ApproveSignPage.tsx` | C10 approve & sign, MFA, invalidation |
-| `src/pages/GenerationDashboardPage.tsx` | C11 outline approval, progress, suspended quota |
-| `src/mocks/drafting.ts` | Fixture sections, approval, generation job |
-| `src/theme/` | Aura light/dark and daisyUI themes in `localStorage` |
+| `src/app/App.tsx` | Exposed module. Relative routes when a router already exists, otherwise its own `BrowserRouter` |
+| `src/app/layouts/AppShellLayout.tsx` | Sidebar (Drafting after Tenders), search, theme, logout |
+| `src/presentation/pages/DraftingHomePage.tsx` | Overview links into C9–C11 |
+| `src/presentation/pages/SectionWorkspacePage.tsx` | C9 draft/review workspace, unsupported claims, gaps, version conflict |
+| `src/presentation/components/drafting/AskAiDrawer.tsx` | C9a Ask AI (stream → verify → quota) |
+| `src/presentation/pages/ApproveSignPage.tsx` | C10 approve & sign, MFA, invalidation |
+| `src/presentation/pages/GenerationDashboardPage.tsx` | C11 outline approval, progress, suspended quota |
+| `src/infrastructure/fixtures/snapshot.ts` | Fixture sections, approval, generation job |
+| `src/presentation/theme/` | Aura light/dark and daisyUI themes. The choice is stored through the SDK |
 | `nginx/default.conf` | Static host for the production image |
 
 Props the shell may pass:
@@ -24,35 +24,32 @@ Props the shell may pass:
 | Prop | Meaning |
 |---|---|
 | `userLabel` | Display name or email. Default `User` |
-| `onLogout` | Called from the sidebar and the user menu. When omitted, the browser goes to `VITE_APP1_URL` |
+| `onLogout` | Called from the sidebar and the user menu. When omitted, the browser goes to `auth.signInUrl` from `/config/runtime.json` |
 
 ## Routes
 
-Mounted under `/t/:slug/drafting/*`:
+The remote's own routes are `/drafting/*`. The workspace basename (`/t/<slug>`, from the SDK) is applied once, so a signed-in workspace sees `/t/<slug>/drafting/…`.
 
-| Screen | Path |
+| Screen | Path under the basename |
 |---|---|
-| Overview | `/t/:slug/drafting` |
-| C9 Section workspace | `/t/:slug/drafting/sections/:sectionId?mode=draft\|review` |
-| C10 Approve & sign | `/t/:slug/drafting/approve/:deliverableId` |
-| C11 Generation | `/t/:slug/drafting/generate/:jobId` |
+| Overview | `/drafting` |
+| C9 Section workspace | `/drafting/sections/:sectionId?mode=draft\|review` |
+| C10 Approve & sign | `/drafting/approve/:deliverableId` |
+| C11 Generation | `/drafting/generate/:jobId` |
 
 | How it is opened | Paths |
 |---|---|
-| Inside the shell | Relative routes under the shell's `/t/:slug/drafting/*` |
-| Alone (`npm run dev`) | `/` and unknown paths redirect to `/t/demo/drafting` |
+| Inside the shell | Shell basename `/t/<slug>`, this remote's route `/drafting/*` |
+| Alone (`npm run dev`) | `/` and unknown paths redirect to `/drafting`. A URL already under `/t/<slug>/` keeps that workspace as the basename |
 
 Dev server: `http://localhost:5004` (`strictPort`). The image listens on **8080**.
 
 ## Federation
 
-`module-federation.config.ts`:
+`rsbuild.config.ts` (`pluginPlatform`, role `remote`):
 
-- name `app4`, file `remoteEntry.js`, expose `./App` from `src/App.tsx`
-- `bundleAllCSS: true`
-- shared singletons: `react` `^19.3.0`, `react-dom` `^19.3.0`, `react-router-dom` `^7.18.4`
-
-Those ranges must stay aligned with web-shell.
+- name `drafting`, file `remoteEntry.js`, expose `./App` from `src/app/App.tsx`
+- React, React DOM, and the platform SDK are strict singletons supplied by the shell
 
 ## nginx
 
@@ -60,25 +57,27 @@ Those ranges must stay aligned with web-shell.
 |---|---|
 | `GET /healthz` | `200` and body `ok` |
 | `GET /` | SPA document (`id="app"`) |
-| `GET /remoteEntry.js`, `GET /mf-manifest.json` | `Cache-Control: no-cache` |
+| `GET /remoteEntry.js` | `Cache-Control: no-cache` |
 | `/assets/*` | immutable, 1 year |
 | anything else | `try_files` back to `index.html` |
 
 ## Repository layout
 
 ```
-src/App.tsx                      exposed remote
-src/main.tsx                     standalone bootstrap (#app)
-src/layouts/                     shell chrome
-src/pages/                       C9–C11 screens
-src/components/drafting/         Ask AI drawer and shared UI
-src/mocks/drafting.ts            fixtures
-src/theme/                       localStorage theme
-module-federation.config.ts
+src/app/App.tsx                  exposed remote
+src/app/bootstrap/main.tsx       standalone bootstrap (#app)
+src/app/layouts/                 shell chrome
+src/presentation/pages/          C9–C11 screens
+src/presentation/components/     Ask AI drawer and shared UI
+src/application/                 use cases
+src/domain/                      entities, rules, repository contract
+src/infrastructure/fixtures/     session fixtures
+src/presentation/theme/          theme applied on the page
+rsbuild.config.ts
 nginx/default.conf
 .githooks/                       pre-commit
 test/                            Vitest unit and e2e
-docs/                            pipeline map and runbooks
+docs/architecture/               constitution assessment and ADRs
 ```
 
 ## Local setup
@@ -91,15 +90,15 @@ npm run hooks:install
 npm run dev
 ```
 
-Open `http://localhost:5004`. You land on `/t/demo/drafting`. Logout without an `onLogout` prop navigates to `http://localhost:5001` unless you set `VITE_APP1_URL`.
+Open `http://localhost:5004`. You land on `/drafting`. Logout without an `onLogout` prop navigates to `auth.signInUrl` in `config/runtime.local.json` (`http://localhost:5001/`).
 
-The shell, when you want them together, expects this remote on port **5004** (`VITE_APP4_URL`).
+The shell, when you want them together, loads this remote from `http://localhost:5004/remoteEntry.js` (name `drafting`).
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Vite on port 5004 |
+| `npm run dev` | Rsbuild on port 5004 |
 | `npm run build` | `tsc` and production bundle |
 | `npm test` | Vitest once |
 | `npm run test:coverage` | Vitest with the v8 report |
@@ -109,22 +108,22 @@ The shell, when you want them together, expects this remote on port **5004** (`V
 
 ## Tests
 
-Vitest 5, happy-dom, Testing Library. `vitest.config.ts` does **not** load the federation plugin. Layers:
+Vitest 5, happy-dom, Testing Library. Layers:
 
 | Directory | What it exercises |
 |---|---|
 | `test/unit` | Theme bootstrap via `main.tsx` |
 | `test/e2e` | Overview, section workspace, Ask AI, review decision, approve/MFA, generation outline |
 
-The gate requires **95%** statements, branches, functions, and lines on `src/**/*.{ts,tsx}`. Thresholds are not in the Vitest config. `COVERAGE_THRESHOLD` overrides the gate locally. CI does not set it.
+The gate requires **95%** statements, branches, functions, and lines on `src/**/*.{ts,tsx}`. Thresholds are not in the Vitest config. `COVERAGE_THRESHOLD` overrides the gate locally. CI runs `npm run test:ci`.
 
 ## Environment
 
 | Variable | When | Default |
 |---|---|---|
-| `VITE_APP1_URL` | Build time. Logout target when `onLogout` is omitted. Dockerfile `ARG` | `http://localhost:5001` |
+| `auth.signInUrl` in `/config/runtime.json` | Runtime. Logout target when `onLogout` is omitted | page root (`/`) in the image; `http://localhost:5001/` in local dev |
 
-Set the GitHub Actions variable of the same name for any image that should return to a real shell. The value is compiled into the bundle and is public.
+Each environment mounts its own `runtime.json`. Nothing environment-specific is compiled into the bundle.
 
 ## Image
 

@@ -1,6 +1,6 @@
 # Runbook: coverage gate
 
-`validate-test` fails when any of statements, branches, functions, or lines on `src/**/*.{ts,tsx}` is under **95%**. The script is [`.github/scripts/coverage-gate.mjs`](../.github/scripts/coverage-gate.mjs). It reads `coverage/coverage-summary.json`. Vitest itself does not enforce the number.
+The CI test step (`npm run test:ci` in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) fails when any of statements, branches, functions, or lines on `src/**/*.{ts,tsx}` is under **95%**. The script is [`.github/scripts/coverage-gate.mjs`](../.github/scripts/coverage-gate.mjs). It reads `coverage/coverage-summary.json`. Vitest itself does not enforce the number.
 
 ## Reproduce
 
@@ -13,8 +13,7 @@ npm run test:ci
 
 ## What usually dropped it
 
-- A new branch in `src/pages/SectionWorkspacePage.tsx`, `AskAiDrawer`, or `src/layouts/AppShellLayout.tsx` without an assertion in `test/e2e/app-flows.test.tsx`.
-- `vitest.config.ts` started loading the app Vite config. Keep the federation plugin out of the test runner.
+- A new branch in `src/presentation/pages/SectionWorkspacePage.tsx`, `AskAiDrawer`, or `src/app/layouts/AppShellLayout.tsx` without an assertion in `test/e2e/app-flows.test.tsx`.
 
 ## Fix
 

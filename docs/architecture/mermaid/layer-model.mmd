@@ -1,13 +1,14 @@
 flowchart TB
-    host["web-shell app1\nloads remoteEntry.js"]
-    app["src/App.tsx\nexpose ./App"]
-    shell["AppShellLayout\nsearch, theme, logout"]
-    pages["Overview / C9 workspace\nC10 approve / C11 generate"]
-    data["src/mocks/drafting.ts\nfixture data"]
-    nginx["nginx :8080\n/healthz / remoteEntry.js"]
+    host["web-shell\nloads remoteEntry.js"]
+    bootstrap["src/app\nbootstrap, routes, providers"]
+    presentation["src/presentation\npages, features, components"]
+    application["src/application\nuse cases and ports"]
+    domain["src/domain\nentities, rules, repository contract"]
+    infrastructure["src/infrastructure\nfixtures, telemetry, storage, config"]
 
-    host --> app
-    app --> shell
-    shell --> pages
-    pages --> data
-    nginx --> app
+    host --> bootstrap
+    bootstrap --> presentation
+    presentation --> application
+    application --> domain
+    infrastructure --> domain
+    infrastructure --> application

@@ -8,37 +8,39 @@ Diagram sources live in [docs/architecture/mermaid/](docs/architecture/mermaid).
 
 ```mermaid
 flowchart TB
-    host["web-shell app1\nloads remoteEntry.js"]
-    app["src/App.tsx\nexpose ./App"]
-    shell["AppShellLayout\nsearch, theme, logout"]
-    pages["Overview / C9 workspace\nC10 approve / C11 generate"]
-    data["src/mocks/drafting.ts\nfixture data"]
-    nginx["nginx :8080\n/healthz / remoteEntry.js"]
+    host["web-shell\nloads remoteEntry.js"]
+    bootstrap["src/app\nbootstrap, routes, providers"]
+    presentation["src/presentation\npages, features, components"]
+    application["src/application\nuse cases and ports"]
+    domain["src/domain\nentities, rules, repository contract"]
+    infrastructure["src/infrastructure\nfixtures, telemetry, storage, config"]
 
-    host --> app
-    app --> shell
-    shell --> pages
-    pages --> data
-    nginx --> app
+    host --> bootstrap
+    bootstrap --> presentation
+    presentation --> application
+    application --> domain
+    infrastructure --> domain
+    infrastructure --> application
 ```
 
 > Source: `docs/architecture/mermaid/layer-model.mmd`
 
 | Module | Responsibility |
 |---|---|
-| `src/main.tsx` | Applies the stored theme, then mounts `<App />` on `#app`. Throws if `#app` is missing. Used when this repo is the page. The shell imports `./App` and does not run `main.tsx` |
-| `src/App.tsx` | Contract props `userLabel?` and `onLogout?`. Picks embedded or standalone routing |
-| `src/layouts/AppShellLayout.tsx` | Sidebar (Drafting after Tenders), search, theme. Publishes `{ search }` on the outlet context |
-| `src/pages/DraftingHomePage.tsx` | Entry cards into section, generation, and approval flows |
-| `src/pages/SectionWorkspacePage.tsx` | C9 three-panel draft editor / review decision; claim, gap, conflict UX |
-| `src/components/drafting/AskAiDrawer.tsx` | C9a right drawer: actions, streaming, verified output, quota exhausted |
-| `src/pages/ApproveSignPage.tsx` | C10 evidence score, PDF preview mock, MFA, invalidation |
-| `src/pages/GenerationDashboardPage.tsx` | C11 outline approval, progress bars, suspended quota |
-| `src/mocks/drafting.ts` | Fixture section, approval record, generation job |
-| `src/theme/themeMode.ts` | `bcbp.appTheme` and `bcbp.themeMode` in `localStorage` |
+| `src/app/bootstrap/main.tsx` | Applies the stored theme, then mounts `<App />` on `#app`. Throws if `#app` is missing. Used when this repo is the page. The shell imports `./App` and does not run `main.tsx` |
+| `src/app/App.tsx` | Exposed `./App`. Contract props `userLabel?` and `onLogout?`. Picks embedded or standalone routing and provides use cases |
+| `src/app/layouts/AppShellLayout.tsx` | Sidebar (Drafting after Tenders), search, theme. Publishes `{ search }` on the outlet context |
+| `src/presentation/pages/DraftingHomePage.tsx` | Entry cards into section, generation, and approval flows |
+| `src/presentation/pages/SectionWorkspacePage.tsx` | C9 three-panel draft editor / review decision; claim, gap, conflict UX |
+| `src/presentation/components/drafting/AskAiDrawer.tsx` | C9a right drawer: actions, streaming, verified output, quota exhausted |
+| `src/presentation/pages/ApproveSignPage.tsx` | C10 evidence score, PDF preview mock, MFA, invalidation |
+| `src/presentation/pages/GenerationDashboardPage.tsx` | C11 outline approval, progress bars, suspended quota |
+| `src/infrastructure/fixtures/snapshot.ts` | Fixture sections, approval record, generation jobs |
+| `src/domain` | Section rules and the `DraftingRepository` contract. Pages call use cases, not this storage |
+| `src/presentation/theme/themeMode.ts` | Applies the theme on the document. The SDK storage keys live in `src/infrastructure/storage/themePreference.ts` |
 | `nginx/default.conf` | Port 8080, `/healthz`, no-cache federation files |
 
-Shared singletons, declared in `module-federation.config.ts`: `react` `^19.3.0`, `react-dom` `^19.3.0`, `react-router-dom` `^7.18.4`. The shell must provide the same ranges. CSS is bundled with the expose (`bundleAllCSS: true`).
+Shared singletons come from the shell through `pluginPlatform` in `rsbuild.config.ts`: React, React DOM, and the platform SDK. CSS is emitted with the expose.
 
 ## Routing
 
@@ -48,8 +50,8 @@ flowchart TD
     embedded{"Already inside\na router?"}
     relative["Index: DraftingHomePage\nsections / approve / generate"]
     browser["BrowserRouter"]
-    drafting["/t/:slug/drafting/* → same pages"]
-    root["/ and * → /t/demo/drafting"]
+    drafting["/drafting/* under workspace basename"]
+    root["* → /drafting"]
 
     start --> embedded
     embedded -->|yes| relative
@@ -61,9 +63,9 @@ flowchart TD
 
 > Source: `docs/architecture/mermaid/routing.mmd`
 
-`useInRouterContext()` is the branch. The shell owns `/t/:slug/drafting/*`, so the remote's routes are relative (`/`, `sections/:sectionId`, `approve/:deliverableId`, `generate/:jobId`). Opened alone, `BrowserRouter` redirects `/` and unknown paths to `/t/demo/drafting`.
+`useInRouterContext()` is the branch. Opened alone, `BrowserRouter` uses the SDK workspace basename (`/t/<slug>` from the current URL) and serves `/drafting/*`. Anything else redirects to `/drafting`. Inside a router that already mounted this remote, the same pages are relative (`index`, `sections/:sectionId`, `approve/:deliverableId`, `generate/:jobId`).
 
-Sidebar links are absolute under `/t/demo/drafting/...`, which matches both modes.
+In-app links are `/drafting/...`, so the basename is applied once. Sidebar entries for Dashboard and Tenders call the SDK `navigate(appId, path)` so the shell's router moves between remotes. Each screen calls `useRouteTemplate` with its `/t/:slug/drafting…` template.
 
 ## Drafting navigation
 
@@ -87,7 +89,7 @@ Evidence grade badges sit above draft/review/approval content so quality is visi
 
 ## Logout and theme
 
-`onLogout` from the shell runs as-is. The default, used in standalone mode, is `window.location.assign` of `VITE_APP1_URL` with one trailing slash removed. The default value is `http://localhost:5001`. It is read at click time from `import.meta.env`, which Vite inlines at build time.
+`onLogout` from the shell runs as-is. The default, used in standalone mode, is `window.location.assign` of `auth.signInUrl` from `/config/runtime.json`, with one trailing slash removed. Without that field, logout reloads the page root.
 
 Theme keys:
 
@@ -100,18 +102,13 @@ Theme keys:
 
 ## Browser storage
 
-| Key | Store | Contents |
-|---|---|---|
-| `bcbp.appTheme` | `localStorage` | Theme id |
-| `bcbp.themeMode` | `localStorage` | `light` or `dark` |
-
-No tokens are written. Search text stays in React state.
+Theme keys `appTheme` and `themeMode` are written through the platform SDK `storage('drafting')`, which namespaces them per workspace and clears them on logout. Standalone mode, before sign-in, does not persist a theme. No tokens are written. Search text stays in React state. The drafting session is in memory and resets on reload.
 
 ## Image
 
-`Dockerfile` builds with Node 22 and copies `dist` into `nginxinc/nginx-unprivileged`. `USER 101`. Listen 8080. Build args that affect the bundle: `VITE_APP1_URL` (default `http://localhost:5001`), plus `BUILD_VERSION` and `SOURCE_DATE_EPOCH` for labels and reproducibility.
+`Dockerfile` builds with Node 22 and copies `dist` into `nginxinc/nginx-unprivileged`. `USER 101`. Listen 8080. `BUILD_VERSION` and `SOURCE_DATE_EPOCH` are labels. Logout is not a build arg: each environment mounts `/config/runtime.json`.
 
-`.dockerignore` excludes `.env`, so a value has to be a build arg. `VITE_APP1_URL` is declared as an `ARG`, which avoids baking an empty logout URL.
+`.dockerignore` excludes `.env`. Nothing environment-specific is compiled into the bundle.
 
 ## Failure domains
 
@@ -126,22 +123,22 @@ No tokens are written. Search text stays in React state.
 
 ## Invariants
 
-- Expose path is `./App` and the container name is `app4`.
+- Expose path is `./App` and the container name is `drafting`.
 - Shared `requiredVersion` ranges match web-shell.
-- `onLogout` is optional. The fallback URL is build-time only.
+- `onLogout` is optional. The fallback URL is `auth.signInUrl` from `/config/runtime.json`.
 - `/healthz` returns `ok` on port 8080.
-- Coverage gate is 95% on all four metrics, enforced by `.github/scripts/coverage-gate.mjs`.
+- GitHub Actions runs lint, the typecheck, and `npm run test:ci` (the 95% coverage gate).
 
 ## Testing
 
-Vitest does not load `vite.config.ts`, so the federation plugin is not in the test runner. End-to-end tests render `<App />` inside `MemoryRouter` for the embedded branch and alone for `BrowserRouter`.
+End-to-end tests render `<App />` inside `MemoryRouter` for the embedded branch and alone for `BrowserRouter`.
 
 ## Threat notes
 
 | Item | Note |
 |---|---|
-| `VITE_APP1_URL` | Fixed at build. Logout is an open navigation to that origin. Do not take it from the query string |
-| `localStorage` theme | Any script in the page origin can read it. It is not a credential |
+| `auth.signInUrl` | Read at runtime from `/config/runtime.json`. Logout is an open navigation to that origin. Do not take it from the query string |
+| Theme preference | Stored with the SDK `storage('drafting')` keys `appTheme` and `themeMode`. It is not a credential |
 | Mock data | Includes sample names and emails. They are not accounts |
 | Remote execution | The shell runs this bundle in the shell origin. A substituted `remoteEntry.js` is the shell's supply-chain problem; this image is signed when release CI is wired (see [VERSIONING.md](VERSIONING.md)) |
 
@@ -150,7 +147,7 @@ Vitest does not load `vite.config.ts`, so the federation plugin is not in the te
 | Decision | Why |
 |---|---|
 | Custom chrome inside the remote | The shell passes only `userLabel` and `onLogout`. Drafting navigation lives here |
-| Relative routes when embedded | The shell already mounted `/t/:slug/drafting/*` |
+| `/drafting/*` plus workspace basename | Same shape as the dashboard remote: the shell's `/t/<slug>` prefix is applied once |
 | C9–C11 in this remote | Matches product ownership; Tender stays in `app3` |
 | Evidence badge above content | UX rule: grade visible before draft text on review and approval |
 | Coverage script instead of a Vitest threshold | Same gate the shell and dashboard use, overridable with `COVERAGE_THRESHOLD` |

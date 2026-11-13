@@ -8,26 +8,34 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Added
 
-- Module Federation remote `app4` exposing `./App` (`remoteEntry.js`) with shared singletons `react` `^19.3.0`, `react-dom` `^19.3.0`, and `react-router-dom` `^7.18.4`.
-- Drafting screens C9–C11 under `/t/:slug/drafting/*`, with mock fixtures in `src/mocks/drafting.ts`:
+- Module Federation remote `drafting` exposing `./App` (`remoteEntry.js`). React, React DOM, and the platform SDK are strict singletons from the shell. Built with Rsbuild.
+- Drafting screens C9–C11 at `/drafting/*` (workspace basename `/t/<slug>`), with fixture data in `src/infrastructure/fixtures/snapshot.ts`:
   - C9 section workspace (draft/review), unsupported claims, gap markers, stale version conflict
   - C9a Ask AI drawer (draft/improve/question/extract, streaming, verified insert, quota exhausted)
   - C10 approve & sign (evidence score, PDF preview mock, MFA, approval invalidation)
   - C11 automated generation (outline approval, progress, section cards, suspended quota)
-- Host contract: optional `userLabel` and `onLogout`. Without `onLogout`, logout navigates to `VITE_APP1_URL` (default `http://localhost:5001`).
-- Standalone routing on port **5004**: `/` and unknown paths redirect to `/t/demo/drafting`. Inside the shell's router the same pages are relative under `/t/:slug/drafting/*`.
-- Theme stored in `localStorage` under `bcbp.appTheme` and `bcbp.themeMode` (Aura light/dark plus daisyUI themes).
-- Unprivileged nginx image on port **8080** (`GET /healthz` returns `ok`, `remoteEntry.js` and `mf-manifest.json` are not cached, `/assets/` is immutable). Build arg `VITE_APP1_URL`.
-- Tests under `test/unit` and `test/e2e`. `npm run test:ci` is the local gate (`.github/scripts/coverage-gate.mjs`).
+- Host contract: optional `userLabel` and `onLogout`. Without `onLogout`, logout navigates to `auth.signInUrl` from `/config/runtime.json`.
+- Standalone routing on port **5004**: `/` and unknown paths redirect to `/drafting`. The router basename is the SDK workspace prefix when the URL is already `/t/<slug>/…`. In-app links are `/drafting/…`. Dashboard and Tenders use SDK `navigate`. Each screen sets its route template with `useRouteTemplate`.
+- Theme stored through the SDK `storage('drafting')` keys `appTheme` and `themeMode` (Aura light/dark plus daisyUI themes). Standalone mode does not persist a theme before sign-in.
+- Unprivileged nginx image on port **8080** (`GET /healthz` returns `ok`, `remoteEntry.js` is not cached, `/assets/` is immutable). Logout is runtime config, not a build arg.
+- Tier 3 metrics `portal_drafting_screen_loads_total`, `portal_drafting_screen_load_duration_seconds`, `portal_drafting_step_up_requests_total`, `portal_drafting_step_up_results_total` and `portal_drafting_actions_total`, recorded through the SDK. Inventory, proposed alerts and the runbook are in [docs/observability/metrics.md](docs/observability/metrics.md). `test/unit/metrics` checks them against the observability standard.
+- Session store for section edits, outline approval and signatures. Unknown ids are not found. Writes require `update:tender` (the shell's tender_admin and tenant_admin grant) and are refused while the tenant is read-only.
+- User-facing screen copy is in `src/app/configuration/locales/en.json` and read with `useT`. Fixture text (headings, comments, sources, job titles) stays domain data.
+- Use-case and repository contract tests cover every drafting command, aborted reads, theme storage, the workspace basename, and sign-in navigation. Domain rules stay at full coverage.
+- Screen journeys cover section edits, the version-conflict merge, Ask AI quota and insert, overview search, notifications, the sidebar and theme menus, generation quota, MFA cancel, and shell step-up.
+- Standalone startup covers a missing runtime file, a loaded config, and a failed identity setup. Standalone logout, the layout's own logout, a finished generation job, a failed step-up, and an empty overview are covered.
+- Clean Architecture layout: `src/app`, `src/presentation`, `src/application`, `src/domain`, `src/infrastructure`, `src/shared`. Pages call use cases. The fixture repository implements `DraftingRepository`. Assessment and ADRs are in [docs/architecture/assessment.md](docs/architecture/assessment.md). The exposed module is still `./App` (`src/app/App.tsx`).
+- GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs lint, the typecheck and `npm run test:ci`.
+- Tests under `test/unit` and `test/e2e`. `npm run test:ci` runs coverage and the 95% gate (`.github/scripts/coverage-gate.mjs`). GitHub Actions runs that gate.
 - Pre-commit hook (`.githooks/pre-commit`, installed with `npm run hooks:install`).
 - Operator docs: this changelog, [README.md](README.md), [VERSIONING.md](VERSIONING.md), [CONTRIBUTING.md](CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [docs/](docs/README.md).
 
 ### Known gaps
 
-- Drafting data is mocked in the browser. There is no backend and no auth in this repo. The shell owns sign-in.
-- Full GitHub Actions workflows may still need to be copied from `mfe-dashboard` and retargeted to `mfe-drafting` / `app4` before CI publishes images.
-- Host loads this remote via web-shell `VITE_APP4_URL` / `app4` on `/t/:slug/drafting/*` (sidebar Drafting after Tenders).
-- Statement/branch coverage may sit below the 95% gate on some screens; `npm test` passes while `npm run test:ci` may fail until more branches are exercised.
+- Drafting data lives in a session store seeded from fixtures. A reload starts from the fixtures again. There is no drafting API in this repo. The shell owns sign-in.
+- Image publish and the vulnerability scan are still the dashboard pipeline. This repo's workflow runs lint, the typecheck, and `npm run test:ci`.
+- Host loads this remote from the shell's remote manifest (`drafting` → `remoteEntry.js`). The shell route is `/drafting/*` under basename `/t/<slug>`.
+- Statement coverage is 99.35%, branch coverage is 95.3%, function coverage is 99.39%, and line coverage is 100%. `npm run test:ci` passes the 95% gate.
 - Pre-v1: the contract in [VERSIONING.md](VERSIONING.md) is descriptive until the first tag.
 
 ### Current architecture notes

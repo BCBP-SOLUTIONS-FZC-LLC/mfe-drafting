@@ -9,5 +9,6 @@ Operator material for `mfe-drafting`. Product setup stays in the repository [REA
 | [runbook-coverage-gate.md](runbook-coverage-gate.md) | A red `validate-test` job |
 | [runbook-image-scan.md](runbook-image-scan.md) | Hadolint, digest pin, Trivy, or the smoke script |
 | [runbook-release.md](runbook-release.md) | A tag that does not publish |
+| [observability/metrics.md](observability/metrics.md) | Tier 3 metrics, the inventory, proposed alerts and the runbook |
 
-This remote has no metrics registry, Helm chart, or schema registry. Those documents in `iam-org-membership` have no counterpart here.
+This remote does not publish a Helm chart or a schema registry. Shared `platform_*` and domain metrics stay in the Platform Observability Registry; this service only adds `portal_drafting_*`.
