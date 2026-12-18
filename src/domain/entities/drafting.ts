@@ -1,6 +1,7 @@
-import type { AiProvenance } from './generation'
+import type { AiProvenance, EvidenceTier } from './generation'
 
-export type EvidenceGrade = 'A' | 'B' | 'C' | 'Weak' | 'Ungraded'
+// Evidence is one four-value tier (SUPPORTED, PARTIAL, INSUFFICIENT, NOT_COMPUTED), never a letter grade
+// (LLM spec §2.3, C-4). Completeness is separate. A source is ranked, not graded (C-5).
 
 export type SectionMode = 'draft' | 'review'
 
@@ -8,7 +9,8 @@ export type SourceDoc = {
   id: string
   name: string
   page: number
-  confidence: EvidenceGrade
+  /** Position in the retrieval set. R&G grades claims and outputs, not sources. */
+  rank: number
   quote: string
   whySelected: string
 }
@@ -46,7 +48,7 @@ export type SectionWorkspace = {
   tenderTitle: string
   deliverableName: string
   sectionName: string
-  grade: EvidenceGrade
+  evidenceTier: EvidenceTier
   version: number
   latestVersion: number
   slaDays: number
@@ -74,7 +76,7 @@ export type SectionWorkspace = {
 export type ApprovalRecord = {
   id: string
   deliverableName: string
-  grade: EvidenceGrade
+  evidenceTier: EvidenceTier
   supportedClaims: number
   openComments: number
   openGaps: number
@@ -84,11 +86,48 @@ export type ApprovalRecord = {
   signed: boolean
 }
 
+/** Run status as W-2 returns it (LLM spec §2.5). Eight values, never mixed with section state or evidence tier. */
+export const RUN_STATUSES = [
+  'pending', 'outline_building', 'awaiting_outline_approval', 'generating', 'suspended', 'complete', 'failed', 'cancelled',
+] as const
+export type RunStatus = (typeof RUN_STATUSES)[number]
+
+export const RUN_FAILURE_REASONS = [
+  'scope_revoked', 'quota_exhausted', 'inference_unavailable', 'residency_capacity', 'artefact_store_unwritable',
+  'gate_expired', 'schema_violation', 'tenant_suspended', 'internal',
+] as const
+export type RunFailureReason = (typeof RUN_FAILURE_REASONS)[number]
+
+export type RunStage = 'outline' | 'stage1' | 'stage2' | 'coherence' | 'extract'
+
+export type OutlineState = 'none' | 'building' | 'ready' | 'approved' | 'revising'
+
+/** One entry of the pinned Domain Profile's skeleton. The ref is stable; the type names the section type. */
+export type OutlineSection = { ref: string; type: string }
+
+export type Outline = {
+  state: OutlineState
+  /** Increments on each edit and resubmit; approve and edit both send it, a stale one is a 409. */
+  version: number
+  sections: OutlineSection[]
+  /** When the approval gate closes (ISO 8601). Present while the outline is ready. */
+  gateExpiresAt?: string
+}
+
+/** A section's generation state, distinct from Tender's review state and from the evidence tier. */
+export const SECTION_STATES = ['pending', 'generating', 'complete', 'gap', 'failed'] as const
+export type SectionState = (typeof SECTION_STATES)[number]
+
 export type GenerationSection = {
   id: string
   name: string
-  status: 'done' | 'running' | 'pending'
-  grade?: EvidenceGrade
+  state: SectionState
+  /** Only a complete section has a tier. */
+  evidenceTier?: EvidenceTier
+  /** A complete section that a fact update touched (A-7 update_fact). */
+  flaggedForReview?: boolean
+  gapReason?: string
+  failureReason?: RunFailureReason
   progress?: number
   sources?: number
   claimsVerified?: number
@@ -125,10 +164,11 @@ export type DraftingInfo = {
 export type GenerationJob = {
   id: string
   title: string
-  status: 'awaiting_outline' | 'running' | 'suspended' | 'complete'
+  status: RunStatus
+  /** Set when status is failed or suspended (quota_exhausted, tenant_suspended). */
+  failureReason?: RunFailureReason
   progress: number
-  currentStage: string
-  outline: string[]
+  currentStage: RunStage
+  outline: Outline
   sections: GenerationSection[]
-  quotaExhausted?: boolean
 }

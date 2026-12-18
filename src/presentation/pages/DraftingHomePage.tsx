@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useRouteTemplate, useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../shared/constants/app'
-import { EvidenceGradeBadge, PageHeader, Panel, PrimaryButton } from '../components/drafting/ui'
+import { EvidenceTierBadge, PageHeader, Panel, PrimaryButton } from '../components/drafting/ui'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
 import { useApproval, useJobs, useSectionList } from '../features/useDraftingData'
 
@@ -64,13 +64,13 @@ export default function DraftingHomePage() {
           )}
         </Panel>
 
-        <Panel title={t('home.generation')} actions={primaryJob ? <EvidenceGradeBadge grade="A" /> : undefined}>
+        <Panel title={t('home.generation')} actions={primaryJob ? <span className="text-xs text-aura-muted">{t(`generation.status.${primaryJob.status}`)}</span> : undefined}>
           {jobs.data ? (
             primaryJob ? (
               <>
                 <p className="m-0 text-sm text-aura-muted">{primaryJob.title}</p>
                 <p className="mt-2 text-2xl font-semibold text-aura-text">{primaryJob.progress}%</p>
-                <p className="mt-1 text-xs text-aura-muted">{primaryJob.currentStage}</p>
+                <p className="mt-1 text-xs text-aura-muted">{t(`generation.stage.${primaryJob.currentStage}`)}</p>
                 <div className="mt-3">
                   <Link to={`${base}/generate/${primaryJob.id}`}>
                     <PrimaryButton>{t('home.openDashboard')}</PrimaryButton>
@@ -96,7 +96,7 @@ export default function DraftingHomePage() {
           )}
         </Panel>
 
-        <Panel title={t('home.approval')} actions={approval.data ? <EvidenceGradeBadge grade={approval.data.grade} /> : undefined}>
+        <Panel title={t('home.approval')} actions={approval.data ? <EvidenceTierBadge tier={approval.data.evidenceTier} /> : undefined}>
           {approval.data ? (
             <>
               <p className="m-0 text-sm font-medium text-aura-text">{approval.data.deliverableName}</p>

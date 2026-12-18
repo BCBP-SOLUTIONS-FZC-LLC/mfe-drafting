@@ -184,7 +184,11 @@ export class FixtureDraftingRepository implements DraftingRepository {
   approveOutline(id: string): GenerationJob | null {
     const job = this.currentJob(id)
     if (!job) return null
-    const next: GenerationJob = { ...job, status: 'running', quotaExhausted: false }
+    const next: GenerationJob = {
+      ...job,
+      status: 'generating',
+      outline: { state: 'approved', version: job.outline.version, sections: job.outline.sections },
+    }
     this.commit({ ...this.snapshot, jobs: this.snapshot.jobs.map((item) => (item.id === id ? next : item)) })
     return next
   }

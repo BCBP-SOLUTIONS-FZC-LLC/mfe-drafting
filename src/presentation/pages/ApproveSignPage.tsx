@@ -4,7 +4,7 @@ import { useRouteTemplate, useStepUp, useT } from '@bcbp-solutions-fzc-llc/front
 import { APP_ID } from '../../shared/constants/app'
 import { DraftingDialog } from '../components/drafting/DraftingDialog'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
-import { EvidenceGradeBadge, MessageBanner, PageHeader, Panel, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
+import { EvidenceTierBadge, MessageBanner, PageHeader, Panel, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
 import { useDependencies } from '../dependencies'
 import { useApproval } from '../features/useDraftingData'
 import { useDraftingAccess } from '../features/useDraftingAccess'
@@ -45,7 +45,7 @@ export default function ApproveSignPage() {
       />
 
       <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
-        <EvidenceGradeBadge grade={record.grade} />
+        <EvidenceTierBadge tier={record.evidenceTier} />
       </div>
 
       {canWrite ? null : <MessageBanner tone="warning">{t('permission.denied')}</MessageBanner>}
@@ -60,7 +60,7 @@ export default function ApproveSignPage() {
             <div className="flex items-center justify-between">
               <dt className="text-aura-muted">{t('approve.grade')}</dt>
               <dd className="m-0">
-                <EvidenceGradeBadge grade={record.grade} />
+                <EvidenceTierBadge tier={record.evidenceTier} />
               </dd>
             </div>
             <div className="flex justify-between">

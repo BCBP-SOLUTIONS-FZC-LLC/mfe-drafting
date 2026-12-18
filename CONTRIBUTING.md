@@ -32,7 +32,7 @@ The hook rejects:
 - A new runtime setting is documented in [README.md](README.md) and added to `public/config/runtime.json` and `config/runtime.local.json`. It is not a Docker build arg.
 - Theme preference stays on the SDK `storage('drafting')` keys `appTheme` and `themeMode`. Do not call `localStorage` directly.
 - nginx keeps `/healthz`, port 8080, and no-cache on `remoteEntry.js`.
-- Evidence grade badges remain above draft text on Review and Approval screens.
+- Evidence tier badges remain above draft text on Review and Approval screens.
 
 ## Tests
 

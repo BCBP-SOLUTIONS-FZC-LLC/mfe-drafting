@@ -1,7 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../../shared/constants/app'
-import type { EvidenceGrade } from '../../../domain/entities/drafting'
 import type { EvidenceTier } from '../../../domain/entities/generation'
 
 export function PageHeader({
@@ -179,23 +178,6 @@ export function SecondaryButton({
     >
       {children}
     </button>
-  )
-}
-
-export function EvidenceGradeBadge({ grade }: { grade: EvidenceGrade }) {
-  const t = useT(APP_ID)
-  const map: Record<EvidenceGrade, { label: string; className: string }> = {
-    A: { label: t('grade.A'), className: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-aura-border dark:bg-aura-primary-soft dark:text-aura-text' },
-    B: { label: t('grade.B'), className: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-aura-border dark:bg-aura-tertiary-soft dark:text-aura-text' },
-    C: { label: t('grade.C'), className: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-aura-border dark:bg-aura-accent-amber-soft dark:text-aura-text' },
-    Weak: { label: t('grade.Weak'), className: 'border-orange-200 bg-orange-50 text-orange-800 dark:border-aura-border dark:bg-aura-accent-amber-soft dark:text-aura-text' },
-    Ungraded: { label: t('grade.Ungraded'), className: 'border-red-200 bg-red-50 text-red-700 dark:border-aura-border dark:bg-aura-accent-coral-soft dark:text-aura-text' },
-  }
-  const item = map[grade]
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${item.className}`}>
-      {item.label}
-    </span>
   )
 }
 

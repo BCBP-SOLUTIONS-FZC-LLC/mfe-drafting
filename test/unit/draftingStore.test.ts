@@ -11,7 +11,7 @@ describe('drafting session store', () => {
     expect(session().currentSection('missing')).toBeNull()
     expect(session().currentJob('missing')).toBeNull()
     expect(session().currentApproval('missing')).toBeNull()
-    expect(session().currentJob('gen-tech-1')?.status).toBe('awaiting_outline')
+    expect(session().currentJob('gen-tech-1')?.status).toBe('awaiting_outline_approval')
     expect(session().currentJob('gen-quota')?.status).toBe('suspended')
   })
 
@@ -37,7 +37,8 @@ describe('drafting session store', () => {
     expect(session().currentSection('sec-exec')?.aiProvenance).toEqual({ artefactId: 'a2' })
     session().replaceBody('sec-exec', '   ')
     expect(session().currentSection('sec-exec')?.paragraphs).toEqual(['   '])
-    expect(session().approveOutline('gen-tech-1')?.status).toBe('running')
+    expect(session().approveOutline('gen-tech-1')?.status).toBe('generating')
+    expect(session().currentJob('gen-tech-1')?.outline).toMatchObject({ state: 'approved', version: 1 })
     expect(session().signApproval('apr-tech-1')?.signed).toBe(true)
     expect(session().saveSection('missing')).toBe('missing')
   })

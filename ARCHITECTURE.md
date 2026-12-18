@@ -85,7 +85,7 @@ flowchart LR
 
 > Source: `docs/architecture/mermaid/drafting-nav.mmd`
 
-Evidence grade badges sit above draft/review/approval content so quality is visible before body text.
+Evidence tier badges (Supported, Partly supported, Insufficient evidence, Not graded) sit above draft/review/approval content so quality is visible before body text.
 
 ## Logout and theme
 

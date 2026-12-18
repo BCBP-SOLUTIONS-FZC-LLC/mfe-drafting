@@ -219,8 +219,8 @@ describe('drafting app flows', () => {
 
   it('names a finished generation job and a section that has no progress yet', async () => {
     renderWithSession(new FinishedGeneration(), '/drafting/generate/gen-tech-1')
-    expect(await screen.findByRole('link', { name: 'Finished Generation (complete)' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: 'Finished Generation (complete)' }))
+    expect(await screen.findByRole('link', { name: 'Finished Generation (Complete — unapproved)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Finished Generation (Complete — unapproved)' }))
     expect(await screen.findByText('Closed Section')).toBeInTheDocument()
     expect(screen.getByText('Progress 0%')).toBeInTheDocument()
   })
@@ -314,9 +314,9 @@ class FinishedGeneration extends FixtureDraftingRepository {
       title: 'Finished Generation',
       status: 'complete',
       progress: 100,
-      currentStage: 'Done',
-      outline: [],
-      sections: [{ id: 'done-1', name: 'Closed Section', status: 'done' }],
+      currentStage: 'coherence',
+      outline: { state: 'approved', version: 1, sections: [] },
+      sections: [{ id: 'done-1', name: 'Closed Section', state: 'complete' }],
     }
   }
 
