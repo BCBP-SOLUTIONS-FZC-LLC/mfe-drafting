@@ -28,6 +28,7 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Added
 
+- C9b "Why these sources" at `/drafting/sources/:retrievalSetId` (`?chunk=` highlights a row), and clickable citation markers in the Ask AI drawer. Reads R-5 `GET /v1/retrieval-sets/:id` through a new `RetrievalSets` port (fixture by default, the SDK client when `drafting.ai.live` is on), cached per session. After the verdict a `[c-NN]` marker opens its source when R&G sends `citation_map` (inert without it); verified claims open their (corrected) chunks either way; a missing, purged or unreadable source shows its own state. `SourceCard` and `SourceList` are reusable. New screen label `sources` on the screen-load metrics. Closes LLD open item #7. R-5 is not deployed yet.
 - CI and release pipeline, modelled on `mfe-operator`: `ci.yml`, `validate-test`, `validate-quality`, `validate-dependencies` (OWASP), `changelog-check`, `release.yml`, the scripts they call, CODEOWNERS, Dependabot, issue and PR templates, `.trivyignore`, `.gitattributes`.
 
 ### Documentation

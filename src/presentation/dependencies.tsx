@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ArtefactContent } from '../application/ports/artefactContent'
 import type { GenerationStream } from '../application/ports/generationStream'
+import type { RetrievalSetCache } from '../application/use-cases/retrievalSets'
 import type { DraftingTelemetry } from '../application/ports/telemetry'
 import type {
   ApproveOutlineUseCase,
@@ -37,6 +38,8 @@ export type Dependencies = {
   telemetry: DraftingTelemetry
   generation: GenerationStream
   artefacts: ArtefactContent
+  /** R-5 sets, kept for the session. */
+  sources: RetrievalSetCache
   session: DraftingSession
 }
 

@@ -28,9 +28,10 @@ Open items and the assumptions to confirm before turning `drafting.ai.live` on: 
 | `src/presentation/pages/SectionWorkspacePage.tsx` | C9 draft/review workspace, unsupported claims, gaps, version conflict |
 | `src/presentation/components/drafting/AskAiDrawer.tsx` | C9a Ask AI: draft, improve, question, regenerate. Streams, verdict, Insert / Replace |
 | `src/presentation/pages/ApproveSignPage.tsx` | C10 approve & sign, MFA, invalidation |
+| `src/presentation/pages/SourcesPage.tsx` | C9b: the ranked sources of a retrieval set (R-5) |
 | `src/presentation/pages/GenerationDashboardPage.tsx` | C11 outline approval, run status, section states, quota pause |
 | `src/application/use-cases/generation.ts` | `GenerationSession`: the stream state machine (framework-free) |
-| `src/application/ports/` | `generationStream`, `artefactContent`, `telemetry` |
+| `src/application/ports/` | `generationStream`, `artefactContent`, `retrievalSets`, `telemetry` |
 | `src/infrastructure/api/generationStream.http.ts` | The real adapter over `ApiClient.stream()` and A-9 / A-7 |
 | `src/infrastructure/fixtures/` | Session fixtures (`snapshot.ts`, `draftingRepository.ts`) and the scripted AI streams (`generationStream.ts`) |
 | `nginx/default.conf` | Static host for the production image |
@@ -47,6 +48,7 @@ The remote's own routes are `/drafting/*`. The workspace basename (`/t/<slug>`, 
 | C9 Section workspace | `/drafting/sections/:sectionId?mode=draft\|review` |
 | C10 Approve & sign | `/drafting/approve/:deliverableId` |
 | C11 Generation | `/drafting/generate/:jobId` |
+| C9b Why these sources | `/drafting/sources/:retrievalSetId?chunk=<chunk_id>` |
 
 web-shell's Drafting sub-menu links to `sections/sec-methodology?mode=draft`, `generate/gen-tech-1` and the approve route, so those fixture ids must not be renamed.
 
@@ -78,7 +80,7 @@ Ask AI reads three POST streams (R-2 answers, R-3 section drafts, A-6 regenerate
 | Source | `src/infrastructure/fixtures/generationStream.ts`: scripted frames with delays | `src/infrastructure/api/generationStream.http.ts` over `ApiClient.stream()` |
 | Choosing a case | Standalone only: `?aiCase=<scenario>` (see `SCENARIOS`). Inside the shell the URL is ignored | n/a |
 
-Requests are camelCase in the app and snake_case on the wire (`tender_section_ref`, `user_prompt`, `scope.collection_types`, `base_version_id`). The stream follows [LLD §8](docs/lld/mfe-drafting-lld.md#8-the-ai-stream-contract): one stream per Section, an `Idempotency-Key` per intent, replay with the same key after a drop, then the stored text is read with A-9 by the verdict's `section_version_no` (the partial text is never shown as verified). R-3 and A-6 wait up to 45 s for the first byte. Switching a whole environment off remains the shell's kill switch, `remote.drafting.disabled`.
+Requests are camelCase in the app and snake_case on the wire (`tender_section_ref`, `user_prompt`, `scope.collection_types`, `base_version_id`). The stream follows [LLD §8](docs/lld/mfe-drafting-lld.md#8-the-ai-stream-contract): one stream per Section, an `Idempotency-Key` per intent, replay with the same key after a drop, then the stored text is read with A-9 by the verdict's `section_version_no` (the partial text is never shown as verified). R-3 and A-6 wait up to 45 s for the first byte. After the verdict, a `[c-NN]` marker opens its source (R-5) when R&G sent a `citation_map`, and a verified claim opens its (corrected) chunks either way. Switching a whole environment off remains the shell's kill switch, `remote.drafting.disabled`.
 
 ## Access
 
@@ -100,7 +102,7 @@ Write buttons use `useDraftingAccess`: `use:ai-drafting` and a workspace that is
 ```
 src/app/                         composition root: App.tsx, bootstrap/, routes/, layouts/PageLayout, providers/, configuration/ (i18n, locales/en.json), styles/
 src/presentation/                pages/, components/drafting/, features/ (data hooks, useDraftingAccess, useGenerationSession), theme/, dependencies.tsx
-src/application/                 use-cases/ (drafting, generation), ports/ (generationStream, artefactContent, telemetry)
+src/application/                 use-cases/ (drafting, generation), ports/ (generationStream, artefactContent, retrievalSets, telemetry)
 src/domain/                      entities/ (drafting, generation), rules/section.ts, repositories/ (DraftingRepository contract)
 src/infrastructure/              api/ (real AI adapter), fixtures/, telemetry/metrics.ts, storage/, configuration/standalone.ts, auth/signIn.ts
 src/shared/                      constants/, hooks/ (useDismiss, useFocusTrap), ui/themes.ts

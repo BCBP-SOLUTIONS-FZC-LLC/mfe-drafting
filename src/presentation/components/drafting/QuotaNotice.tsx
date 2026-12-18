@@ -3,11 +3,11 @@
 // (/billing/add-ons) and "Upgrade plan" (/billing) in the billing remote; everyone else is told to ask
 // their admin. Either way the reset date is shown: the quota month is the UTC calendar month (§2.2).
 // A limit and its numbers come from Commercial (UM-T1), never from here.
-import { tryGetConfig } from '@bcbp-solutions-fzc-llc/frontend-sdk/config'
 import { formatDate } from '@bcbp-solutions-fzc-llc/frontend-sdk/i18n'
 import { navigate } from '@bcbp-solutions-fzc-llc/frontend-sdk/nav'
-import { useApi, useHasPermission, useSessionContext, useT, useWorkspace } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
+import { useApi, useHasPermission, useSessionContext, useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../../shared/constants/app'
+import { useWorkspaceRoot } from '../../features/useWorkspaceRoot'
 import { PrimaryButton, SecondaryButton } from './ui'
 
 /** The first moment of next month in UTC, when the monthly quota resets. */
@@ -42,9 +42,7 @@ export function QuotaNotice() {
   // Upgrade only with change:plan: an admin holds manage:subscription but not change:plan and would land
   // on the billing overview without the upgrade action.
   const canUpgrade = useHasPermission('change', 'plan')
-  const workspace = useWorkspace()
-  const auth = tryGetConfig()?.auth
-  const root = auth && workspace?.slug ? `${auth.workspacePathPrefix}${workspace.slug}` : ''
+  const root = useWorkspaceRoot()
   const resets = formatDate(useResetDate(canBuy), { dateStyle: 'long' })
 
   if (!canBuy) {

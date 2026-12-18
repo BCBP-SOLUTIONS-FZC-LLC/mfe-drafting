@@ -15,7 +15,7 @@ const TEXT = [
   'The proposed implementation ',
   'approach follows a phased ',
   'delivery model covering discovery, ',
-  'build and transition activities.',
+  'build and transition activities [c-01].',
 ]
 
 const verdict = (over: Partial<VerdictFrame> = {}): VerdictFrame => ({

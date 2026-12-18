@@ -14,6 +14,10 @@ import {
 import { getFlag } from '@bcbp-solutions-fzc-llc/frontend-sdk/flags'
 import { createApiClient } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
 import type { ArtefactContent } from '../../application/ports/artefactContent'
+import type { RetrievalSets } from '../../application/ports/retrievalSets'
+import { RetrievalSetCache } from '../../application/use-cases/retrievalSets'
+import { httpRetrievalSets } from '../../infrastructure/api/retrievalSets.http'
+import { fixtureRetrievalSets } from '../../infrastructure/fixtures/retrievalSets'
 import type { GenerationStream } from '../../application/ports/generationStream'
 import type { DraftingRepository } from '../../domain/repositories'
 import { httpArtefactContent, httpGenerationStream } from '../../infrastructure/api/generationStream.http'
@@ -34,6 +38,8 @@ export type Infrastructure = {
   /** The AI streams: R&G when the runtime flag `drafting.ai.live` is on, the fixture otherwise. */
   generation: GenerationStream
   artefacts: ArtefactContent
+  /** R-5: the sources behind a verdict, from R&G when `drafting.ai.live` is on, the fixture otherwise. */
+  retrievalSets: RetrievalSets
 }
 
 /** Platform runtime flag, off unless an environment turns it on once R&G is deployed with a Model Gateway. */
@@ -55,6 +61,7 @@ export function defaultInfrastructure(): Infrastructure {
       fixtureArtefactContent(),
       aiLive,
     ),
+    retrievalSets: { get: (id, o) => (aiLive() ? httpRetrievalSets(liveClient()) : fixtureRetrievalSets()).get(id, o) },
   }
 }
 
@@ -76,6 +83,7 @@ export function createDependencies(overrides: Partial<Infrastructure> = {}): Dep
     telemetry: infra.telemetry,
     generation: infra.generation,
     artefacts: infra.artefacts,
+    sources: new RetrievalSetCache(infra.retrievalSets),
     session: infra.drafting,
   }
 }

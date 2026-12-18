@@ -39,7 +39,7 @@ flowchart TB
 | `src/presentation/features/` | Data hooks (`useDraftingData`, `useLoadable`), `useDraftingAccess`, `useGenerationSession` |
 | `src/application/use-cases/drafting.ts` | Query and command use cases over `DraftingRepository` |
 | `src/application/use-cases/generation.ts` | `GenerationSession`: the stream state machine. No React, browser or SDK beyond the problem type |
-| `src/application/ports/` | `GenerationStream`, `ArtefactContent`, `DraftingTelemetry` |
+| `src/application/ports/` | `GenerationStream`, `ArtefactContent`, `RetrievalSets`, `DraftingTelemetry` |
 | `src/domain/entities/` | `drafting.ts` (sections, approvals, runs) and `generation.ts` (the AI contract: tier, frames, verdict, requests) |
 | `src/domain/rules/section.ts` | Version conflict, comment feed |
 | `src/infrastructure/fixtures/` | Session repository, snapshot data, the scripted AI streams and their flag switch |
@@ -102,7 +102,7 @@ Ask AI reads `text/event-stream` responses to POST requests. The SDK's `ApiClien
 flowchart LR
     drawer["AskAiDrawer"]
     session["GenerationSession\nstate machine"]
-    port["GenerationStream\nArtefactContent ports"]
+    port["GenerationStream\nArtefactContent\nRetrievalSets ports"]
     switch{"flag\ndrafting.ai.live"}
     fixture["fixture adapter\nscripted frames"]
     http["http adapter\nApiClient.stream()"]
@@ -148,6 +148,7 @@ stateDiagram-v2
 | One stream per Section: Generate is disabled while a stream is open | `GenerationSession.active` |
 | An `Idempotency-Key` per intent (one Generate click), reused on a replay, new for a retry | `GenerationSession.start/retry/replay` |
 | After a drop, re-send with the same key. `409` with an in-flight generation id backs off 2, 4, 8 s up to 30 s | `replayWithBackoff` |
+| A citation marker is a button only after the verdict and only with R&G's `citation_map`; it opens its chunk from R-5 under the caller's scope (holding an id grants nothing). A missing, purged or unreadable source shows its own state | `AskAiDrawer`, `SourcePanel`, `RetrievalSetCache` |
 | A replayed verdict carries no text: read the stored version (A-9) by `sectionVersionNo`, never the artefact `versionNo`; no section number, no read. The partial text is never shown as verified | `finishWithVerdict`, `ArtefactContent` |
 | Badge first, then text. Insert and Replace only after a verdict, only with the verified text, and only after the user accepts an `INSUFFICIENT` or `NOT_COMPUTED` result | `AskAiDrawer` |
 | Requests are snake_case on the wire, frames camelCase in the app | `generationStream.http.ts` (`snakeize`, `camelize`) |

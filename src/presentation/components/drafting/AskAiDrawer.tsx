@@ -9,6 +9,7 @@ import {
   type CollectionType,
   type FactResolution,
   type SectionTarget,
+  type VerdictCitation,
   type VerdictFrame,
 } from '../../../domain/entities/generation'
 import { APP_ID } from '../../../shared/constants/app'
@@ -16,10 +17,17 @@ import { useDismiss } from '../../../shared/hooks/useDismiss'
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
 import { useGenerationSession } from '../../features/useGenerationSession'
 import { QuotaNotice } from './QuotaNotice'
+import { SourcePanel } from './SourcePanel'
 import { EvidenceTierBadge, PrimaryButton, SecondaryButton } from './ui'
 
 const SCOPES = ['tender', 'history', 'library'] as const
 const COLLECTION: Record<(typeof SCOPES)[number], CollectionType> = { tender: 'tender', history: 'tenant', library: 'reference' }
+/** `[c-07]` in verified text: a phase-1 marker. Split with a capture so the markers stay in the result. */
+const MARKER = /(\[c-\d+\])/g
+
+/** What the open source panel is for: a marker in the text, or a claim in the verified list. */
+type OpenSource = { kind: 'marker'; marker: string } | { kind: 'claim'; ordinal: number }
+
 const KNOWN_FAILURES = [
   'GENERATION_NOT_PERMITTED',
   'IDEMPOTENCY_KEY_CONFLICT',
@@ -90,6 +98,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
   const [scope, setScope] = useState({ tender: true, history: true, library: true })
   const [acknowledged, setAcknowledged] = useState(false)
   const [conflictNote, setConflictNote] = useState<string | null>(null)
+  const [openSource, setOpenSource] = useState<OpenSource | null>(null)
   const panelRef = useRef<HTMLElement>(null)
   const close = useCallback(() => {
     session.reset()
@@ -104,6 +113,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
       session.reset()
       setAcknowledged(false)
       setConflictNote(null)
+      setOpenSource(null)
     }
   }
 
@@ -152,6 +162,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
     const req = request()
     setAcknowledged(false)
     setConflictNote(null)
+    setOpenSource(null)
     void session.start(req)
   }
 
@@ -181,6 +192,59 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
         ? t('askAi.status.unverified')
         : ''
 
+  /** An unsupported or gap claim has no source; a miscited one opens the corrected chunks, if R&G named any. */
+  function claimChunks(c: VerdictCitation): { ids: readonly string[]; corrected: boolean } {
+    const corrected = c.outcome === 'miscited' && (c.correctedChunkIds?.length ?? 0) > 0
+    const ids = c.outcome === 'unsupported' || c.outcome === 'gap' ? [] : corrected ? c.correctedChunkIds! : c.citedChunkIds
+    return { ids, corrected }
+  }
+
+  /** Markers are buttons only after the verdict and only with R&G's map (GEN-1); otherwise they stay plain text. */
+  function renderMarked(value: string, v: VerdictFrame) {
+    if (!v.citationMap) return value
+    return value.split(MARKER).map((part, i) =>
+      /^\[c-\d+\]$/.test(part) ? (
+        <button
+          key={i}
+          type="button"
+          className="cursor-pointer border-0 bg-transparent p-0 align-super text-[11px] text-aura-primary underline"
+          aria-label={t('sources.openMarker', { marker: part.slice(1, -1) })}
+          onClick={() => setOpenSource({ kind: 'marker', marker: part.slice(1, -1) })}
+        >
+          {part}
+        </button>
+      ) : (
+        part
+      ),
+    )
+  }
+
+  function openPanel(v: VerdictFrame) {
+    if (!openSource) return null
+    if (openSource.kind === 'marker') {
+      const chunkId = v.citationMap?.[openSource.marker]
+      return (
+        <SourcePanel
+          label={t('sources.markerLabel', { marker: openSource.marker })}
+          setId={v.retrievalSetId}
+          chunkIds={chunkId ? [chunkId] : []}
+          onClose={() => setOpenSource(null)}
+        />
+      )
+    }
+    const claim = v.citations.find((c) => c.claimOrdinal === openSource.ordinal)
+    const found = claim ? claimChunks(claim) : undefined
+    return (
+      <SourcePanel
+        label={t('sources.claimLabel', { n: openSource.ordinal })}
+        setId={v.retrievalSetId}
+        chunkIds={found?.ids ?? []}
+        corrected={found?.corrected}
+        onClose={() => setOpenSource(null)}
+      />
+    )
+  }
+
   function renderVerdict(v: VerdictFrame) {
     return (
       <>
@@ -206,6 +270,16 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
               {v.citations.map((c) => (
                 <li key={c.claimOrdinal} className={c.outcome === 'unsupported' ? 'font-semibold text-red-700' : ''}>
                   {t(`askAi.claim.${c.outcome}`, { n: c.claimOrdinal })}
+                  {c.outcome === 'gap' ? <span className="ms-2 text-xs text-aura-muted">{t('sources.gapNotFound')}</span> : null}
+                  {v.retrievalSetId && claimChunks(c).ids.length > 0 ? (
+                    <button
+                      type="button"
+                      className="ms-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-aura-primary underline"
+                      onClick={() => setOpenSource({ kind: 'claim', ordinal: c.claimOrdinal })}
+                    >
+                      {t('sources.viewSources')}
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -346,7 +420,8 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
               {conflictNote ? <p className="m-0 text-xs" role="status">{conflictNote}</p> : null}
               {state.textState === 'loading' ? <p className="m-0 text-aura-muted">{t('askAi.textLoading')}</p> : null}
               {state.textState === 'unavailable' ? <p className="m-0 text-aura-muted">{t('askAi.textUnavailable')}</p> : null}
-              {text ? <p className="m-0 whitespace-pre-wrap leading-6">{text}</p> : null}
+              {text ? <p className="m-0 whitespace-pre-wrap leading-6">{renderMarked(text, state.verdict)}</p> : null}
+              {openPanel(state.verdict)}
               {renderVerdict(state.verdict)}
               {state.verdict.retrievalSetId ? (
                 <p className="m-0 text-xs text-aura-muted">{t('askAi.retrievalSet', { id: state.verdict.retrievalSetId })}</p>

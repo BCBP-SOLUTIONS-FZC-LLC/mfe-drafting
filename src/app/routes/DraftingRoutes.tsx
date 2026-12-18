@@ -6,6 +6,7 @@ import ApproveSignPage from '../../presentation/pages/ApproveSignPage'
 import DraftingHomePage from '../../presentation/pages/DraftingHomePage'
 import GenerationDashboardPage from '../../presentation/pages/GenerationDashboardPage'
 import SectionWorkspacePage from '../../presentation/pages/SectionWorkspacePage'
+import SourcesPage from '../../presentation/pages/SourcesPage'
 
 export function DraftingRoutes() {
   return (
@@ -15,6 +16,7 @@ export function DraftingRoutes() {
         <Route path="sections/:sectionId" element={<SectionWorkspacePage />} />
         <Route path="approve/:deliverableId" element={<ApproveSignPage />} />
         <Route path="generate/:jobId" element={<GenerationDashboardPage />} />
+        <Route path="sources/:retrievalSetId" element={<SourcesPage />} />
       </Route>
     </Routes>
   )
