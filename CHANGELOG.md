@@ -12,7 +12,7 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 - R-3 and A-6 pass `firstByteTimeoutMs: 45_000` (R&G's stream deadline is 40 s, above the SDK's 35 s default); R-2 keeps the default.
 - A replayed verdict's text is read with A-9 from the verdict's `section_version_no` (never from the artefact `version_no`), for R-3 and A-6 alike; the A-6 guard is gone. **Until R&G deploys `section_version_no` the read is skipped**, so the verdict has no text to show, on every route. An R-2 answer has no section ref here and stays unread.
-- The verdict maps `citation_map` (marker to chunk id; absent for older versions). Markers stay inert for now. An A-6 verdict with no `version_no` shows "Section version {n}".
+- The verdict maps `citation_map` (marker to chunk id; absent for older versions; the markers it enables are clickable, see C9b below). An A-6 verdict with no `version_no` shows "Section version {n}".
 - Fixture scenarios `secondDraft` (section number differs from the artefact version) and `noCitationMap`; the scripted regenerate is an A-6 verdict (`version_no` absent, section version 3, `prior_section_version_id`).
 
 - `QuotaNotice`: the Buy tokens and Upgrade links carry `?from=ai-quota`; the reset date is read from Commercial UM-T1 `period.end` (`GET /v1/tenants/:id/usage`), with the UTC month start only as a fallback (members, who cannot read UM-T1, get no call and no date); Upgrade shows only with `change:plan` (Buy tokens stays on `manage:subscription`).
