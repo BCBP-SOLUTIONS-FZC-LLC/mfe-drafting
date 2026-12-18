@@ -1,3 +1,4 @@
+import type { AiProvenance } from '../../domain/entities/generation'
 import type { DraftingRepository, LoadOptions } from '../../domain/repositories'
 
 export class ListSectionsUseCase {
@@ -102,8 +103,11 @@ export class ChangeSectionUseCase {
   viewVersion(id: string, version: number) {
     this.drafting.setViewingVersion(id, version)
   }
-  insertParagraph(id: string, text: string) {
-    this.drafting.insertParagraph(id, text)
+  insertParagraph(id: string, text: string, provenance?: AiProvenance) {
+    this.drafting.insertParagraph(id, text, provenance)
+  }
+  replaceBody(id: string, text: string, provenance?: AiProvenance) {
+    this.drafting.replaceBody(id, text, provenance)
   }
   removeClaim(id: string, claimId: string) {
     this.drafting.removeClaim(id, claimId)

@@ -1,6 +1,6 @@
 # mfe-drafting
 
-Section drafting, AI assist, approval/sign, and automated generation remote for the BCBP shell. Module Federation name **`app4`**. The shell (`web-shell`, container `app1`) loads `remoteEntry.js` and mounts `./App`. This repo does not sign users in. Tender screens C1–C8 / C12–C17 belong to `mfe-tender` (`app3`).
+Section drafting, AI assist, approval/sign, and automated generation remote for the BCBP shell. Remote name **`drafting`** (`pluginPlatform({ role: 'remote', name: 'drafting' })`). The shell (`web-shell`, container `app1`) loads `remoteEntry.js` and mounts `./App`. This repo does not sign users in. Tender screens C1–C8 / C12–C17 belong to `mfe-tender` (`app3`).
 
 `package.json` is private. Consume the GHCR image or the release tarball. Do not `npm install` this package. Versioning rules are in [VERSIONING.md](VERSIONING.md).
 
@@ -155,3 +155,7 @@ Sign-in, token storage, Tender C1–C8 / C12–C17, and loading other remotes be
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [CHANGELOG.md](CHANGELOG.md)
 - [docs/README.md](docs/README.md)
+
+## AI streams
+
+Ask AI uses a fixture adapter unless the runtime flag `drafting.ai.live` is `true` (runtime config `flags`, or a tenant flag), in which case it calls Retrieval & Generation through the SDK's `ApiClient.stream()`. Standalone, `?aiCase=<scenario>` (see `SCENARIOS` in `src/infrastructure/fixtures/generationStream.ts`) picks the fixture case. Switching a whole environment off remains the shell's kill switch, `remote.drafting.disabled`.

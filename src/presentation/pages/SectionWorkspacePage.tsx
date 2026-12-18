@@ -397,11 +397,20 @@ export default function SectionWorkspacePage() {
       <AskAiDrawer
         open={askAiOpen}
         canWrite={canWrite}
+        target={{
+          tenderId: section.tenderId,
+          tenderSectionRef: section.tenderSectionRef,
+          sectionType: section.sectionType,
+          ...(section.aiProvenance?.artefactId && section.aiProvenance.artefactVersionId
+            ? { artefactId: section.aiProvenance.artefactId, baseVersionId: section.aiProvenance.artefactVersionId }
+            : {}),
+        }}
         onClose={() => setAskAiOpen(false)}
-        onInsert={(text) => {
-          useCases.changeSection.insertParagraph(section.id, text)
+        onInsert={(text, mode, provenance) => {
+          if (mode === 'replace') useCases.changeSection.replaceBody(section.id, text, provenance)
+          else useCases.changeSection.insertParagraph(section.id, text, provenance)
           telemetry.actionFinished('insert', 'success')
-          setMessage(text)
+          setMessage(t('askAi.insertText'))
         }}
       />
     </div>

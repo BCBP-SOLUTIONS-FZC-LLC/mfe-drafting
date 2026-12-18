@@ -89,6 +89,7 @@ describe('metric definitions (observability standard)', () => {
     recordMetric('stepUpRequests', 1, {})
     recordMetric('stepUpResults', 1, { outcome: 'success' })
     recordMetric('actions', 1, { action: 'save', outcome: 'failure' })
+    recordMetric('generations', 1, { kind: 'draft', result: 'verified' })
     const inventory = renderMetricInventory()
     for (const d of definitions) {
       expect(inventory, d.name).toContain(`# TYPE ${d.name} ${d.type}`)

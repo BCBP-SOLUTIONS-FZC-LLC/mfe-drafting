@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-The constitution names TanStack Query for server state, Zustand for client state, i18next for copy, a shell-owned auth context, and OpenTelemetry at bootstrap. The platform already ships those jobs inside `@bcbp-solutions-fzc-llc/frontend-sdk` 1.0.0-alpha.6: `useApi`, SDK storage, `registerNamespace` / `useT`, shell auth (`useCurrentUser`, `useSignOut`, `useStepUp`, `useHasPermission`), and `getServiceMeter` / `getLogger`. `mfe-dashboard` uses that SDK as the constitution implementation.
+The constitution names TanStack Query for server state, Zustand for client state, i18next for copy, a shell-owned auth context, and OpenTelemetry at bootstrap. The platform already ships those jobs inside `@bcbp-solutions-fzc-llc/frontend-sdk` 1.0.0-alpha.12: `useApi`, SDK storage, `registerNamespace` / `useT`, shell auth (`useCurrentUser`, `useSignOut`, `useStepUp`, `useHasPermission`), and `getServiceMeter` / `getLogger`. `mfe-dashboard` uses that SDK as the constitution implementation.
 
 ## Decision
 

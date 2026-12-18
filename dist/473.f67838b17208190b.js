@@ -1,2 +1,0 @@
-/*! LICENSE: 473.f67838b17208190b.js.LICENSE.txt */
-"use strict";(self.rspackChunk_platform_mfe_drafting=self.rspackChunk_platform_mfe_drafting||[]).push([[473],{698(e,r){var t=Symbol.for("react.transitional.element");function f(e,r,f){var n=null;if(void 0!==f&&(n=""+f),void 0!==r.key&&(n=""+r.key),"key"in r)for(var a in f={},r)"key"!==a&&(f[a]=r[a]);else f=r;return{$$typeof:t,type:e,key:n,ref:void 0!==(r=f.ref)?r:null,props:f}}r.Fragment=Symbol.for("react.fragment"),r.jsx=f,r.jsxs=f},848(e,r,t){e.exports=t(698)}}]);

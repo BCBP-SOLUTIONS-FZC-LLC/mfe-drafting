@@ -1,0 +1,93 @@
+// The AI generation contract, as R&G streams it (LLM spec §2.2, §5). Frames and requests are camelCase
+// here; the adapters map the wire's snake_case, never a component.
+
+export type EvidenceTier = 'SUPPORTED' | 'PARTIAL' | 'INSUFFICIENT' | 'NOT_COMPUTED'
+
+export type DraftFrame = { delta: string; citationRefs: readonly string[] }
+
+export type CitationOutcome = 'supported' | 'unsupported' | 'miscited' | 'gap'
+
+export type VerdictCitation = {
+  claimOrdinal: number
+  outcome: CitationOutcome
+  citedChunkIds: readonly string[]
+  correctedChunkIds?: readonly string[]
+  tierDecided?: string
+}
+
+export type DegradationMarker = { stage: string; reason: string; appliedFallback: string }
+
+export type FactResolution = 'keep_established' | 'update_fact' | 'dismiss'
+
+export type FactConflict = {
+  conflictId: string
+  factKey: string
+  establishedValue: string
+  establishedBySectionId?: string
+  instructionValue: string
+  choices: readonly FactResolution[]
+}
+
+export type VerdictFrame = {
+  artefactId: string
+  generationId: string
+  artefactVersionId?: string
+  versionNo?: number
+  retrievalSetId?: string
+  citations: readonly VerdictCitation[]
+  groundedness: { supported: number; unsupported: number; miscited: number; gaps: number; tiersRun: readonly string[] }
+  completeness: { verdict: 'complete' | 'partial' | 'insufficient' | 'not_computed'; missedItems: readonly string[] }
+  evidenceTier: EvidenceTier
+  eligibility: {
+    state?: string
+    requestedMode?: string
+    effectiveMode?: string
+    clamped: boolean
+    clampReason?: string
+    profileVersion?: string
+  }
+  degradationMarkers: readonly DegradationMarker[]
+  delivery?: 'delivered' | 'disconnected' | 'not_applicable'
+  disclaimerRef?: string
+  refusal?: { reason: string }
+  replay?: boolean
+  sectionVersionId?: string
+  priorSectionVersionId?: string
+  factConflict?: FactConflict
+}
+
+export type CollectionType = 'tender' | 'tenant' | 'reference'
+
+export type Scope = { tenderId?: string; collectionTypes: readonly CollectionType[] }
+
+/** R-2 `POST /v1/answers`. `question` is at most 4,000 characters. */
+export type AnswerRequest = { question: string; scope: Scope; requestedMode: 'assistance' }
+
+/** R-3 `POST /v1/sections/drafts`. `userPrompt` is at most 8,000 characters. */
+export type DraftRequest = {
+  tenderId: string
+  tenderSectionRef: string
+  sectionType: string
+  userPrompt: string
+  scope: Scope
+  requestedMode: 'assistance'
+}
+
+/** A-6 `POST /v1/artefacts/{id}/sections/{ref}/regenerate`. `baseVersionId` is the optimistic lock. */
+export type RegenerateRequest = { baseVersionId: string; instruction?: string }
+
+export const MAX_QUESTION = 4000
+export const MAX_PROMPT = 8000
+
+/** What the drawer knows about the Section it was opened on (from Tender's Section read). */
+export type SectionTarget = {
+  tenderId: string
+  tenderSectionRef: string
+  sectionType: string
+  /** The artefact behind the version shown, when the Section already holds AI text (enables Regenerate). */
+  artefactId?: string
+  baseVersionId?: string
+}
+
+/** The provenance Tender stores with an accepted AI version (LLM-UX-4). */
+export type AiProvenance = { artefactId: string; artefactVersionId?: string }

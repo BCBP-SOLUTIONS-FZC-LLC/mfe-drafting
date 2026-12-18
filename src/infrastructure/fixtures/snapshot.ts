@@ -2,6 +2,9 @@ import type { ApprovalRecord, DraftingSnapshot, GenerationJob, SectionWorkspace 
 
 const methodology: SectionWorkspace = {
   id: 'sec-methodology',
+  tenderId: 'tender-1',
+  tenderSectionRef: 'methodology',
+  sectionType: 'methodology',
   tenderTitle: 'Digital Transformation Program',
   deliverableName: 'Technical Proposal',
   sectionName: 'Methodology',
@@ -72,6 +75,9 @@ const methodology: SectionWorkspace = {
 
 const executive: SectionWorkspace = {
   id: 'sec-exec',
+  tenderId: 'tender-1',
+  tenderSectionRef: 'executive_summary',
+  sectionType: 'executive_summary',
   tenderTitle: 'Digital Transformation Program',
   deliverableName: 'Technical Proposal',
   sectionName: 'Executive Summary',
@@ -117,6 +123,9 @@ const executive: SectionWorkspace = {
 
 const risk: SectionWorkspace = {
   id: 'sec-risk',
+  tenderId: 'tender-1',
+  tenderSectionRef: 'risk_matrix',
+  sectionType: 'risk_matrix',
   tenderTitle: 'Digital Transformation Program',
   deliverableName: 'Technical Proposal',
   sectionName: 'Risk Matrix',

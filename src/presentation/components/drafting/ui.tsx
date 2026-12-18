@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../../shared/constants/app'
 import type { EvidenceGrade } from '../../../domain/entities/drafting'
+import type { EvidenceTier } from '../../../domain/entities/generation'
 
 export function PageHeader({
   title,
@@ -194,6 +195,22 @@ export function EvidenceGradeBadge({ grade }: { grade: EvidenceGrade }) {
   return (
     <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${item.className}`}>
       {item.label}
+    </span>
+  )
+}
+
+export function EvidenceTierBadge({ tier }: { tier: EvidenceTier }) {
+  const t = useT(APP_ID)
+  const cls: Record<EvidenceTier, string> = {
+    SUPPORTED: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    PARTIAL: 'border-amber-200 bg-amber-50 text-amber-700',
+    INSUFFICIENT: 'border-red-200 bg-red-50 text-red-700',
+    // Not graded is grey, never green.
+    NOT_COMPUTED: 'border-gray-300 bg-gray-100 text-gray-700',
+  }
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${cls[tier]}`}>
+      {t(`tier.${tier}`)}
     </span>
   )
 }

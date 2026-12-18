@@ -29,7 +29,7 @@ The remote builds once with Rsbuild and reads `/config/runtime.json` at startup.
 
 Remaining gaps, recorded in the ADRs:
 
-- Server state, client state, i18n, auth, and metrics go through `@bcbp-solutions-fzc-llc/frontend-sdk` 1.0.0-alpha.6. This remote does not add TanStack Query, Zustand, or i18next beside the SDK.
+- Server state, client state, i18n, auth, and metrics go through `@bcbp-solutions-fzc-llc/frontend-sdk` 1.0.0-alpha.12. This remote does not add TanStack Query, Zustand, or i18next beside the SDK.
 - Tests stay in `test/`, not `src/tests`.
 - There is no drafting HTTP API. The fixture repository is the session store. A reload restores the fixtures.
 - `platform-design-system` is not published to this repo. Buttons, dialogs, and panels stay local.

@@ -6,7 +6,7 @@ import { APP_ID } from '../../shared/constants/app'
 /**
  * The environment when /config/runtime.json does not name one (or cannot be loaded): local on the
  * dev server, prod in a build. Each deployed runtime.json names its own environment, so one build
- * serves every environment (SDK 1.0.0-alpha.6, as its example shell).
+ * serves every environment (SDK 1.0.0-alpha.12, as its example shell).
  */
 export const FALLBACK_ENVIRONMENT = import.meta.env.DEV ? 'local' : 'prod'
 

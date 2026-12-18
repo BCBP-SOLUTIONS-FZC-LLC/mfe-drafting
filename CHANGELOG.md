@@ -6,8 +6,14 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ## [Unreleased]
 
+### Changed
+
+- Platform SDK, webpack-preset and eslint-plugin moved to `1.0.0-alpha.12`, the version web-shell is on. Dev dependencies patched (`npm audit`: 0). `dist/` is no longer tracked.
+
 ### Added
 
+- AI streams (R-2 answers, R-3 section drafts, A-6 regenerate) behind a `GenerationStream` port, with the requests in R&G's wire shape (snake_case, `tender_section_ref`, `scope.collection_types`, `base_version_id`) and the real verdict (`claim_ordinal` citations, groundedness counts, completeness, eligibility). Adapters: a fixture that scripts every case (`?aiCase=<scenario>`, standalone only) and `httpGenerationStream` over `ApiClient.stream()`; the runtime flag `drafting.ai.live` (default off) chooses per call. A state machine handles one stream per Section, an idempotency key per intent, replay with backoff after a drop (the stored text is then read with A-9, never the partial text), Stop, and fact-conflict resolution (A-7). The Ask AI drawer shows the tier badge first, the verdict detail, the disclaimer and refusal reason, needs an explicit acknowledgement to insert a not-graded or insufficient result, offers Insert and Replace (both store the artefact provenance on the section) and Regenerate, validates the instruction and sources, and announces phases to screen readers. New metric `portal_drafting_generations_total`.
+- `drafting.ai.live` is off until R&G is deployed with a Model Gateway and Tender's Section reads replace the fixture `tenderId` / `tenderSectionRef` / `sectionType`.
 - Module Federation remote `drafting` exposing `./App` (`remoteEntry.js`). React, React DOM, and the platform SDK are strict singletons from the shell. Built with Rsbuild.
 - Drafting screens C9–C11 at `/drafting/*` (workspace basename `/t/<slug>`), with fixture data in `src/infrastructure/fixtures/snapshot.ts`:
   - C9 section workspace (draft/review), unsupported claims, gap markers, stale version conflict

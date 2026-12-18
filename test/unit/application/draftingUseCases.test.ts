@@ -72,6 +72,8 @@ describe('drafting use cases', () => {
 
     useCases.changeSection.insertParagraph('sec-exec', 'Added through the use case.')
     expect(session.currentSection('sec-exec')?.paragraphs).toContain('Added through the use case.')
+    useCases.changeSection.replaceBody('sec-exec', 'Replaced through the use case.')
+    expect(session.currentSection('sec-exec')?.paragraphs).toEqual(['Replaced through the use case.'])
     useCases.changeSection.addComment('sec-exec', 'You', 'A note.')
     const added = session.currentSection('sec-exec')?.comments.at(-1)
     expect(added?.body).toBe('A note.')

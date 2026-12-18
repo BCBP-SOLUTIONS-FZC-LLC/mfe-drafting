@@ -142,25 +142,6 @@ describe('drafting app flows', () => {
     expect(screen.queryByRole('heading', { name: 'Version Conflict' })).not.toBeInTheDocument()
   })
 
-  it('inserts an Ask AI draft and reports a quota pause', async () => {
-    renderEmbedded('/drafting/sections/sec-exec')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Instruction' }), { target: { value: 'quota please' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    expect(screen.getByText('⚠ AI Credits Exhausted')).toBeInTheDocument()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('heading', { name: 'AI Assistant' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ask AI' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Instruction' }), { target: { value: 'Improve methodology' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Improve Text' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Tender Document' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    expect(await screen.findByRole('button', { name: 'Insert As Draft' }, { timeout: 4000 })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Insert As Draft' }))
-    expect(screen.getAllByText('AI draft inserted into section.').length).toBeGreaterThan(0)
-  }, 15_000)
-
   it('filters the overview', async () => {
     renderEmbedded('/drafting')
     expect(await screen.findByRole('heading', { name: /Drafting\s+Overview/ })).toBeInTheDocument()
