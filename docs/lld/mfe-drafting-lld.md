@@ -277,7 +277,7 @@ Route templates start at `/v1/…`; the client's base URL is `/api`. The request
 | Status | Code | Shown |
 |---|---|---|
 | 422 | `REQUIRED_INPUT_MISSING` | The missing roles from `missingRoles` (keys only) |
-| 429 | `QUOTA_EXHAUSTED` | "AI Credits Exhausted" and `QuotaNotice` (owners and admins get Buy tokens / Upgrade) |
+| 429 | `QUOTA_EXHAUSTED` | "AI Credits Exhausted" and `QuotaNotice` (`manage:subscription` gets Buy tokens, `change:plan` gets Upgrade; links carry `?from=ai-quota`; reset date from UM-T1 `period.end`) |
 | 403 | `GENERATION_NOT_PERMITTED` | Not permitted |
 | 409 | `IDEMPOTENCY_KEY_CONFLICT` | "Still generating. Try again shortly." |
 | 409 | `TENDER_CLOSED` | Read-only |

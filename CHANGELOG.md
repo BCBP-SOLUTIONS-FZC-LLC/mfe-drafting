@@ -8,6 +8,8 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Changed
 
+- `QuotaNotice`: the Buy tokens and Upgrade links carry `?from=ai-quota`; the reset date is read from Commercial UM-T1 `period.end` (`GET /v1/tenants/:id/usage`), with the UTC month start only as a fallback; Upgrade shows only with `change:plan` (Buy tokens stays on `manage:subscription`).
+
 - Writing needs `use:ai-drafting` only; the `update:tender` fallback is removed (web-shell v0.7.1 grants it to every role). **Deploy only with web-shell v0.7.1 or later**: on v0.7.0 or earlier nobody can write.
 
 - Dependency bumps in one change: image builder `node:25-bookworm`, runtime `nginx-unprivileged:1.31-alpine`, `github/codeql-action` 4.39.7.

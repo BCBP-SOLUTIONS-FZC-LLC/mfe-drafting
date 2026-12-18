@@ -1,3 +1,4 @@
+import { mockApi } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
 import { registerNavigator } from '@bcbp-solutions-fzc-llc/frontend-sdk/nav'
 import { initializeAuth, type IdentityProvider, type SessionState } from '@bcbp-solutions-fzc-llc/frontend-sdk/auth'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -88,14 +89,36 @@ describe('drafting app flows', () => {
   })
 
   it('sends an owner or admin to Billing from the quota notice', async () => {
-    startPlatform({ permissions: ['read:tender', 'manage:subscription'], workspace: { realm: 'tenant-acme', trial: false, slug: 'acme' } })
+    startPlatform({ permissions: ['read:tender', 'manage:subscription', 'change:plan'], workspace: { realm: 'tenant-acme', trial: false, slug: 'acme' } })
     const navigator = vi.fn()
     registerNavigator(navigator)
     renderEmbedded('/drafting/generate/gen-quota')
     fireEvent.click(await screen.findByRole('button', { name: 'Buy tokens' }))
-    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing/add-ons', undefined)
+    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing/add-ons?from=ai-quota', undefined)
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade plan' }))
-    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing', undefined)
+    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing?from=ai-quota', undefined)
+  })
+
+  it('shows Upgrade only with change:plan, and the reset date from UM-T1 period.end', async () => {
+    startPlatform({ permissions: ['read:tender', 'manage:subscription'], workspace: { realm: 'tenant-acme', trial: false, slug: 'acme' } })
+    renderEmbedded('/drafting/generate/gen-quota')
+    expect(await screen.findByRole('button', { name: 'Buy tokens' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upgrade plan' })).not.toBeInTheDocument()
+  })
+
+  it('reads the reset date from UM-T1 period.end', async () => {
+    const platform = startPlatform({ permissions: ['read:tender'], context: { tenantId: 't-1' } })
+    mockApi({ 'GET /v1/tenants/:id/usage': () => Response.json({ period: { kind: 'conversion_split', end: '2027-01-15T12:00:00Z' } }) })
+    render(
+      <platform.Wrapper>
+        <MemoryRouter initialEntries={['/drafting/generate/gen-quota']}>
+          <Routes>
+            <Route path="/drafting/*" element={<App />} />
+          </Routes>
+        </MemoryRouter>
+      </platform.Wrapper>,
+    )
+    expect(await screen.findByText(/try again on January 15, 2027/)).toBeInTheDocument()
   })
 
   it('edits a section, then merges a version conflict', async () => {
