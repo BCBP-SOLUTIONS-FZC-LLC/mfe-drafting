@@ -1,0 +1,65 @@
+# Changelog
+
+All notable changes to this remote are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as described in [VERSIONING.md](VERSIONING.md).
+
+Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is true of the tree today is listed under `[Unreleased]`. The first Git tag will move those notes into a dated `## [X.Y.Z]` section. Pull requests that change `src/`, dependencies, the Dockerfile, or nginx config should add a line under `[Unreleased]`.
+
+## [Unreleased]
+
+### Fixed
+
+- Image: `apk upgrade` on the pinned nginx base so the Trivy gate passes (pcre2, busybox, libtiff, zlib had fixes the base lacked).
+
+### Added
+
+- CI and release pipeline, modelled on `mfe-operator`: `ci.yml`, `validate-test`, `validate-quality`, `validate-dependencies` (OWASP), `changelog-check`, `release.yml`, the scripts they call, CODEOWNERS, Dependabot, issue and PR templates, `.trivyignore`, `.gitattributes`.
+
+### Documentation
+
+- Added the low-level design (`docs/lld`) and the `.claude/` guidance folder. README, ARCHITECTURE, the diagrams, the assessment, test README, CONTRIBUTING and VERSIONING now match the code: `./App` takes no props, the shell draws the frame, the AI streams and the `drafting.ai.live` flag, ADRs 0007–0009 (0004 superseded).
+
+### Changed
+
+- Entities re-shaped to the R&G contract (LLM spec C-4, C-5, C-7, C-9): evidence is one tier (`SUPPORTED`, `PARTIAL`, `INSUFFICIENT`, `NOT_COMPUTED`) instead of letter grades, and a source shows its rank, not a grade. A generation run has the eight run statuses and failure reasons, its sections the five generation states (`gap` and `failed` included, plus "flagged for review"), and its outline is `{ref, type}[]` with a version and gate expiry. The dashboard, overview, workspace and approval screens show them; a run status and a section state are never shown on the same chip as an evidence tier.
+- Writes are gated on `use:ai-drafting` and a workspace that is not read-only. `update:tender` still counts until web-shell grants `use:ai-drafting` (remove that fallback then).
+- Platform SDK, webpack-preset and eslint-plugin moved to `1.0.0-alpha.12`, the version web-shell is on. Dev dependencies patched (`npm audit`: 0). `dist/` is no longer tracked.
+
+### Added
+
+- AI streams (R-2 answers, R-3 section drafts, A-6 regenerate) behind a `GenerationStream` port, with the requests in R&G's wire shape (snake_case, `tender_section_ref`, `scope.collection_types`, `base_version_id`) and the real verdict (`claim_ordinal` citations, groundedness counts, completeness, eligibility). Adapters: a fixture that scripts every case (`?aiCase=<scenario>`, standalone only) and `httpGenerationStream` over `ApiClient.stream()`; the runtime flag `drafting.ai.live` (default off) chooses per call. A state machine handles one stream per Section, an idempotency key per intent, replay with backoff after a drop (the stored text is then read with A-9, never the partial text), Stop, and fact-conflict resolution (A-7). The Ask AI drawer shows the tier badge first, the verdict detail, the disclaimer and refusal reason, needs an explicit acknowledgement to insert a not-graded or insufficient result, offers Insert and Replace (both store the artefact provenance on the section) and Regenerate, validates the instruction and sources, and announces phases to screen readers. New metric `portal_drafting_generations_total`.
+- `drafting.ai.live` is off until R&G is deployed with a Model Gateway and Tender's Section reads replace the fixture `tenderId` / `tenderSectionRef` / `sectionType`.
+- Module Federation remote `drafting` exposing `./App` (`remoteEntry.js`). React, React DOM, and the platform SDK are strict singletons from the shell. Built with Rsbuild.
+- Drafting screens C9–C11 at `/drafting/*` (workspace basename `/t/<slug>`), with fixture data in `src/infrastructure/fixtures/snapshot.ts`:
+  - C9 section workspace (draft/review), unsupported claims, gap markers, stale version conflict
+  - C9a Ask AI drawer (draft/improve/question/extract, streaming, verified insert, quota exhausted)
+  - C10 approve & sign (evidence score, PDF preview mock, MFA, approval invalidation)
+  - C11 automated generation (outline approval, progress, section cards, suspended quota)
+- Host contract: optional `userLabel` and `onLogout`. Without `onLogout`, logout navigates to `auth.signInUrl` from `/config/runtime.json`.
+- Standalone routing on port **5004**: `/` and unknown paths redirect to `/drafting`. The router basename is the SDK workspace prefix when the URL is already `/t/<slug>/…`. In-app links are `/drafting/…`. Dashboard and Tenders use SDK `navigate`. Each screen sets its route template with `useRouteTemplate`.
+- Theme stored through the SDK `storage('drafting')` keys `appTheme` and `themeMode` (Aura light/dark plus daisyUI themes). Standalone mode does not persist a theme before sign-in.
+- Unprivileged nginx image on port **8080** (`GET /healthz` returns `ok`, `remoteEntry.js` is not cached, `/assets/` is immutable). Logout is runtime config, not a build arg.
+- Tier 3 metrics `portal_drafting_screen_loads_total`, `portal_drafting_screen_load_duration_seconds`, `portal_drafting_step_up_requests_total`, `portal_drafting_step_up_results_total` and `portal_drafting_actions_total`, recorded through the SDK. Inventory, proposed alerts and the runbook are in [docs/observability/metrics.md](docs/observability/metrics.md). `test/unit/metrics` checks them against the observability standard.
+- Session store for section edits, outline approval and signatures. Unknown ids are not found. Writes require `update:tender` (the shell's tender_admin and tenant_admin grant) and are refused while the tenant is read-only.
+- User-facing screen copy is in `src/app/configuration/locales/en.json` and read with `useT`. Fixture text (headings, comments, sources, job titles) stays domain data.
+- Use-case and repository contract tests cover every drafting command, aborted reads, theme storage, the workspace basename, and sign-in navigation. Domain rules stay at full coverage.
+- Screen journeys cover section edits, the version-conflict merge, Ask AI quota and insert, overview search, notifications, the sidebar and theme menus, generation quota, MFA cancel, and shell step-up.
+- Standalone startup covers a missing runtime file, a loaded config, and a failed identity setup. Standalone logout, the layout's own logout, a finished generation job, a failed step-up, and an empty overview are covered.
+- Clean Architecture layout: `src/app`, `src/presentation`, `src/application`, `src/domain`, `src/infrastructure`, `src/shared`. Pages call use cases. The fixture repository implements `DraftingRepository`. Assessment and ADRs are in [docs/architecture/assessment.md](docs/architecture/assessment.md). The exposed module is still `./App` (`src/app/App.tsx`).
+- GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs lint, the typecheck and `npm run test:ci`.
+- Tests under `test/unit` and `test/e2e`. `npm run test:ci` runs coverage and the 95% gate (`.github/scripts/coverage-gate.mjs`). GitHub Actions runs that gate.
+- Pre-commit hook (`.githooks/pre-commit`, installed with `npm run hooks:install`).
+- Operator docs: this changelog, [README.md](README.md), [VERSIONING.md](VERSIONING.md), [CONTRIBUTING.md](CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [docs/](docs/README.md).
+
+### Known gaps
+
+- Drafting data lives in a session store seeded from fixtures. A reload starts from the fixtures again. There is no drafting API in this repo. The shell owns sign-in.
+- Image publish and the vulnerability scan are still the dashboard pipeline. This repo's workflow runs lint, the typecheck, and `npm run test:ci`.
+- Host loads this remote from the shell's remote manifest (`drafting` → `remoteEntry.js`). The shell route is `/drafting/*` under basename `/t/<slug>`.
+- Statement coverage is 99.35%, branch coverage is 95.3%, function coverage is 99.39%, and line coverage is 100%. `npm run test:ci` passes the 95% gate.
+- Pre-v1: the contract in [VERSIONING.md](VERSIONING.md) is descriptive until the first tag.
+
+### Current architecture notes
+
+- Image (planned): `ghcr.io/bcbp-solutions-fzc-llc/mfe-drafting`, `linux/amd64`, listen 8080, `USER 101`.
+- Bases (digest-pinned): `node:22-bookworm` and `nginxinc/nginx-unprivileged:1.27-alpine`.
+- The shell loads this remote. This remote does not load other remotes.

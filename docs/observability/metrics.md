@@ -1,0 +1,82 @@
+# Metrics
+
+Drafting's metrics under the Enterprise Platform Observability Standard. They are defined in [`src/infrastructure/telemetry/metrics.ts`](../../src/infrastructure/telemetry/metrics.ts) and recorded through the platform SDK's `/metrics` (`getServiceMeter`). `test/unit/metrics/metrics.test.tsx` fails when this page, the code and the SDK's rules disagree.
+
+## Tier
+
+| Tier | Used here | Why |
+|---|---|---|
+| 1 `platform_*` | None of our own | The registry's platform metrics describe servers, messaging and databases. The browser's Core Web Vitals (`platform_web_vitals_seconds`, `platform_web_vital_ratings_total`) are recorded by web-shell's `startWebVitals()` for the whole page, and are awaiting ratification |
+| 2 `portal_*` | None | The registry has no `portal` domain metric. Services must not invent shared metrics; a proposal goes to observability governance first |
+| 3 `portal_drafting_*` | The metrics below | Behaviour only this remote has |
+
+The SDK builds the scope: inside web-shell, `domain` is this remote's manifest `ownerDomain` (`portal`) and `service` is its name (`drafting`), hence the prefix `portal_drafting_`. It injects `domain`, `service` and `environment` on every point, so the code cannot omit or misspell them. The shell exports the points (`initializeMetrics`, OTLP to `/otel`, only with telemetry consent). The standalone page exports nothing.
+
+## Inventory
+
+| Metric | Type | Labels (allowed values) | Meaning |
+|---|---|---|---|
+| `portal_drafting_screen_loads_total` | counter | `screen` (`info`, `sections`, `section`, `generation`, `approval`), `trigger` (`initial`, `refresh`), `outcome` (`success`, `error`) | Drafting screen loads that finished, by screen, what started them and outcome (success, or error for an API, network or timeout fault). Loads superseded by a newer one are not counted. |
+| `portal_drafting_screen_load_duration_seconds` | histogram | `screen` (`info`, `sections`, `section`, `generation`, `approval`), `outcome` (`success`, `error`) | Time from starting a drafting screen load to its result, by screen and outcome. Superseded loads are not recorded. |
+| `portal_drafting_step_up_requests_total` | counter | — | Re-authentication (MFA step-up) requests started from approve and sign. |
+| `portal_drafting_step_up_results_total` | counter | `outcome` (`success`, `failure`, `error`) | Re-authentication (MFA step-up) attempts that finished, by outcome. The request counter records the click; this records the result. |
+| `portal_drafting_actions_total` | counter | `action` (`save`, `submit`, `review`, `regenerate`, `approve_outline`, `sign`, `insert`), `outcome` (`success`, `failure`, `error`) | Drafting changes the user completed, by action and outcome. A version conflict or a missing choice is failure. success means the session store accepted the change. |
+| `portal_drafting_generations_total` | counter | `kind` (`answer`, `draft`, `regenerate`), `result` (`verified`, `refused`, `error`, `dropped`, `stopped`, `failed`) | AI generation streams that ended, by kind and how: verified (a verdict), refused (a verdict with no text), error (an error frame), dropped (connection lost), stopped (by the user) or failed (a refusal or fault before the first byte). |
+
+Plus `domain`, `service` and `environment` on every series (SDK). Cardinality per environment: at most 20 series for the load counter, 10 for the histogram, 3 for step-up results, 21 for actions and 18 for generations. Histogram buckets are the registry's `request_duration` preset. `outcome` uses the registry's vocabulary. Screen loads use `success` and `error`. Actions and step-up results also use `failure` for a refused change, such as a version conflict.
+
+Screen-load duration measures the in-memory session read until a drafting API replaces it. Action counters record the change the session store accepted or refused. The names and labels stay the same when an API replaces the store.
+
+## Rules (checked in CI)
+
+`npm test` runs `test/unit/metrics/metrics.test.tsx`. CI's test job runs it on every PR. It checks:
+
+| Rule | Check |
+|---|---|
+| Namespace | Every name starts with `portal_drafting_`; none is a `platform_*`, a registry metric (any tier) or a legacy name |
+| Suffix | Counters end in `_total`, histograms in `_seconds` |
+| Required labels | `domain`, `service`, `environment` are not declared (the SDK injects them) and appear on every recorded series with `portal` / `drafting` |
+| Prohibited labels | No registry-prohibited name or suffix (`*_id`, `email`, `user`, `path`, …); at most 8 labels |
+| Label vocabulary | Every label has a closed value set, enforced by `recordMetric`'s types; `outcome` values come from the registry's vocabulary, and the SDK drops a value outside it at run time (it also caps any other label at 100 values) |
+| SDK compliance | With the remote in the manifest, the SDK accepts every definition (its own namespace, suffix, label and registry checks) |
+| Inventory | This table matches `src/infrastructure/telemetry/metrics.ts` |
+
+## Dashboards, alerts, recording rules and SLOs (proposals)
+
+This repository does not hold the platform's Prometheus or Grafana configuration. Whoever owns the frontend dashboards can start from these. Series arrive with OTLP delta temporality and are stored as Prometheus counters and histograms.
+
+```promql
+# Recording rules
+portal_drafting:screen_loads:rate5m = sum by (environment, screen, outcome) (rate(portal_drafting_screen_loads_total[5m]))
+portal_drafting:screen_load_errors:ratio5m =
+  sum by (environment) (rate(portal_drafting_screen_loads_total{outcome="error"}[5m]))
+  / sum by (environment) (rate(portal_drafting_screen_loads_total[5m]))
+portal_drafting:screen_load_duration:p95_5m =
+  histogram_quantile(0.95, sum by (environment, le) (rate(portal_drafting_screen_load_duration_seconds_bucket{outcome="success"}[5m])))
+```
+
+| Proposal | Expression | Threshold |
+|---|---|---|
+| Alert: screen loads failing | `portal_drafting:screen_load_errors:ratio5m` | > 5% for 10 min, with at least 20 loads in the window |
+| Alert: screen loads slow | `portal_drafting:screen_load_duration:p95_5m` | > 3 s for 15 min |
+| SLO: availability | successful / all `portal_drafting_screen_loads_total` | 99.5% over 28 days |
+| SLO: latency | share of successful loads under 2 s (`le="2"` bucket) | 95% over 28 days |
+
+Thresholds are starting points, to be set once a real drafting API is behind the loader. Browser metrics depend on consent, so absolute counts undercount traffic: alert on ratios, not on volume.
+
+**HPA:** not applicable. The remote is static files (S3/CloudFront, or nginx); nothing scales on these metrics.
+
+## Runbook
+
+| Symptom | Check |
+|---|---|
+| No `portal_drafting_*` series at all | Is the remote in the environment's `/remotes/manifest.json` with `ownerDomain: "portal"`? Without it the SDK cannot scope the metrics and the console shows `drafting metrics unavailable` once. Is the shell's telemetry enabled (`runtime.json` `telemetry.enabled`) and is `/otel` routed to the collector? Did the user grant telemetry consent? |
+| Series under another `domain` or `service` | The manifest key or `ownerDomain` changed. The prefix check in the SDK then drops the points (`drafting metrics unavailable`). Fix the manifest; renaming the metrics is a contract change |
+| Error ratio up | Look at the matching `drafting <screen> failed to load` warn logs (they carry the SDK's problem type and request id) |
+| p95 up | Compare with web-shell's Core Web Vitals and the API's `platform_http_request_duration_seconds` for the same window |
+| Step-up requests up with no signatures | `portal_drafting_step_up_requests_total` counts the click. `portal_drafting_step_up_results_total{outcome="success"}` counts a finished re-authentication that stored the signature. `portal_drafting_actions_total{action="sign",outcome="success"}` is the stored signature |
+| Action failures up | `portal_drafting_actions_total{outcome="failure"}` is a refused change, usually a version conflict on save or a review submit with no decision |
+
+## Changing a metric
+
+Names, labels and their values are part of the observability contract. Adding a metric or a label value: add it to `src/infrastructure/telemetry/metrics.ts` and this table in the same PR. Renaming or removing one: emit old and new in parallel, move dashboards, alerts, recording rules and SLOs, then remove the old one after the agreed sunset (the standard's migration process), with a CHANGELOG entry at each step. A metric that other services could emit with the same meaning is proposed to the Platform Observability Registry, not added here as Tier 3.

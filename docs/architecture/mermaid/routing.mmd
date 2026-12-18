@@ -1,0 +1,14 @@
+flowchart TD
+    start["App\nno props"]
+    embedded{"Already inside\na router?"}
+    relative["PageLayout outlet\nindex, sections, approve, generate"]
+    browser["BrowserRouter"]
+    drafting["/drafting/* under workspace basename"]
+    root["* → /drafting"]
+
+    start --> embedded
+    embedded -->|yes| relative
+    embedded -->|no| browser
+    browser --> drafting
+    browser --> root
+    root --> drafting

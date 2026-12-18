@@ -1,0 +1,426 @@
+import { useCallback, useRef, useState } from 'react'
+import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
+import type { ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
+import type { GenerationRequest } from '../../../application/use-cases/generation'
+import {
+  MAX_PROMPT,
+  MAX_QUESTION,
+  type AiProvenance,
+  type CollectionType,
+  type FactResolution,
+  type SectionTarget,
+  type VerdictFrame,
+} from '../../../domain/entities/generation'
+import { APP_ID } from '../../../shared/constants/app'
+import { useDismiss } from '../../../shared/hooks/useDismiss'
+import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
+import { useGenerationSession } from '../../features/useGenerationSession'
+import { QuotaNotice } from './QuotaNotice'
+import { EvidenceTierBadge, PrimaryButton, SecondaryButton } from './ui'
+
+const SCOPES = ['tender', 'history', 'library'] as const
+const COLLECTION: Record<(typeof SCOPES)[number], CollectionType> = { tender: 'tender', history: 'tenant', library: 'reference' }
+const KNOWN_FAILURES = [
+  'GENERATION_NOT_PERMITTED',
+  'IDEMPOTENCY_KEY_CONFLICT',
+  'USER_INPUT_OVER_BUDGET',
+  'TENDER_CLOSED',
+  'OPTIMISTIC_LOCK_CONFLICT',
+]
+
+export type InsertMode = 'insert' | 'replace'
+
+type Props = {
+  open: boolean
+  canWrite?: boolean
+  /** The Section the AI works on. Without it only "Ask Question" is offered. */
+  target?: SectionTarget
+  onClose: () => void
+  onInsert: (text: string, mode: InsertMode, provenance: AiProvenance) => void
+}
+
+function listOf(value: unknown): string {
+  return Array.isArray(value) ? value.join(', ') : ''
+}
+
+function FailedStart({ problem, onRetry }: { problem?: ProblemError; onRetry: () => void }) {
+  const t = useT(APP_ID)
+  const code = problem?.errorCode
+  if (code === 'QUOTA_EXHAUSTED') {
+    return (
+      <div className="space-y-3 text-sm">
+        <p className="m-0 font-semibold text-amber-800 dark:text-aura-accent-amber">{t('askAi.quota')}</p>
+        <p className="m-0 text-aura-muted">{t('askAi.paused')}</p>
+        <QuotaNotice />
+      </div>
+    )
+  }
+  const message = !problem
+    ? t('askAi.failed.noResponse')
+    : code === 'REQUIRED_INPUT_MISSING'
+      ? t('askAi.failed.REQUIRED_INPUT_MISSING', { roles: listOf(problem.extensions.missingRoles) || '—' })
+      : code && KNOWN_FAILURES.includes(code)
+        ? t(`askAi.failed.${code}`)
+        : problem.title
+  return (
+    <div className="space-y-3 text-sm" role="alert">
+      <p className="m-0 font-semibold text-red-700">{t('askAi.failed')}</p>
+      <p className="m-0 text-aura-muted">{message}</p>
+      <SecondaryButton onClick={onRetry}>{t('askAi.tryAgain')}</SecondaryButton>
+    </div>
+  )
+}
+
+function Row({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="flex justify-between">
+      <dt className="text-aura-muted">{label}</dt>
+      <dd className="m-0 font-semibold">{value}</dd>
+    </div>
+  )
+}
+
+export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }: Props) {
+  const t = useT(APP_ID)
+  const { session, state } = useGenerationSession()
+  const canRegenerate = Boolean(target?.artefactId && target.baseVersionId)
+  const actions = [...(target ? (['draft', 'improve'] as const) : []), 'question' as const, ...(canRegenerate ? (['regenerate'] as const) : [])]
+  const [action, setAction] = useState<'draft' | 'improve' | 'question' | 'regenerate'>(target ? 'draft' : 'question')
+  const [instruction, setInstruction] = useState(() => t('askAi.instructionDefault'))
+  const [scope, setScope] = useState({ tender: true, history: true, library: true })
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [conflictNote, setConflictNote] = useState<string | null>(null)
+  const panelRef = useRef<HTMLElement>(null)
+  const close = useCallback(() => {
+    session.reset()
+    onClose()
+  }, [session, onClose])
+  useDismiss(open, close, { panelRef, trigger: '[data-ask-ai-trigger]' })
+  useFocusTrap(open, panelRef)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (!open) {
+      session.reset()
+      setAcknowledged(false)
+      setConflictNote(null)
+    }
+  }
+
+  if (!open) return null
+
+  const types = SCOPES.filter((key) => scope[key]).map((key) => COLLECTION[key])
+  const trimmed = instruction.trim()
+  const limit = action === 'question' ? MAX_QUESTION : MAX_PROMPT
+  // Regenerate takes an optional instruction and no scope; everything else needs both.
+  const problemWithForm =
+    action !== 'regenerate' && types.length === 0
+      ? t('askAi.noScope')
+      : action !== 'regenerate' && !trimmed
+        ? t('askAi.needInstruction')
+        : null
+
+  function request(): GenerationRequest {
+    const scopeBody = { ...(target && scope.tender ? { tenderId: target.tenderId } : {}), collectionTypes: types }
+    if (action === 'question') {
+      return { kind: 'answer', body: { question: trimmed, scope: scopeBody, requestedMode: 'assistance' } }
+    }
+    // Draft, improve and regenerate are offered only when the drawer has a Section target.
+    const target_ = target!
+    if (action === 'regenerate') {
+      return {
+        kind: 'regenerate',
+        artefactId: target_.artefactId!,
+        ref: target_.tenderSectionRef,
+        body: { baseVersionId: target_.baseVersionId!, ...(trimmed ? { instruction: trimmed } : {}) },
+      }
+    }
+    return {
+      kind: 'draft',
+      body: {
+        tenderId: target_.tenderId,
+        tenderSectionRef: target_.tenderSectionRef,
+        sectionType: target_.sectionType,
+        userPrompt: trimmed,
+        scope: { tenderId: target_.tenderId, collectionTypes: types },
+        requestedMode: 'assistance',
+      },
+    }
+  }
+
+  function generate() {
+    const req = request()
+    setAcknowledged(false)
+    setConflictNote(null)
+    void session.start(req)
+  }
+
+  async function resolve(resolution: FactResolution) {
+    const out = await session.resolveFactConflict(resolution)
+    if (out.ok) {
+      setConflictNote(
+        out.flaggedSectionIds.length > 0 ? t('askAi.factConflict.flagged', { n: out.flaggedSectionIds.length }) : null,
+      )
+    } else {
+      setConflictNote(
+        out.problem?.errorCode === 'WORKFLOW_STATE_CONFLICT'
+          ? t('askAi.factConflict.WORKFLOW_STATE_CONFLICT')
+          : t('askAi.factConflict.failed'),
+      )
+    }
+  }
+
+  const status = state.status
+  const text = 'text' in state ? state.text : ''
+  const streaming = status === 'connecting' || status === 'blocking' || status === 'phase1'
+  const announce = streaming
+    ? t('askAi.status.streaming')
+    : status === 'verified'
+      ? t('askAi.status.verified')
+      : status === 'unverified'
+        ? t('askAi.status.unverified')
+        : ''
+
+  function renderVerdict(v: VerdictFrame) {
+    return (
+      <>
+        <dl className="m-0 grid gap-2">
+          <Row label={t('askAi.supported')} value={v.groundedness.supported} />
+          <Row label={t('askAi.unsupportedClaims')} value={v.groundedness.unsupported} />
+          <Row label={t('askAi.miscited')} value={v.groundedness.miscited} />
+          <Row label={t('askAi.gaps')} value={v.groundedness.gaps} />
+        </dl>
+        <p className="m-0 text-xs text-aura-muted">{t('askAi.completenessVerdict', { verdict: v.completeness.verdict })}</p>
+        {v.completeness.missedItems.length > 0 ? (
+          <div>
+            <p className="m-0 mb-1 text-xs font-semibold uppercase text-aura-muted">{t('askAi.missedItems')}</p>
+            <ul className="m-0 ps-4">
+              {v.completeness.missedItems.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          </div>
+        ) : null}
+        {v.citations.length > 0 ? (
+          <div>
+            <p className="m-0 mb-1 text-xs font-semibold uppercase text-aura-muted">{t('askAi.citations')}</p>
+            <ul className="m-0 ps-4">
+              {v.citations.map((c) => (
+                <li key={c.claimOrdinal} className={c.outcome === 'unsupported' ? 'font-semibold text-red-700' : ''}>
+                  {t(`askAi.claim.${c.outcome}`, { n: c.claimOrdinal })}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="fixed inset-0 z-40 cursor-default bg-black/30"
+        aria-label={t('askAi.closeLabel')}
+        onClick={close}
+      />
+      <aside
+        ref={panelRef}
+        className="fixed inset-y-0 end-0 z-50 flex w-[min(100%,24rem)] flex-col border-s border-cyan-200 bg-white shadow-xl dark:border-aura-border dark:bg-aura-surface"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ask-ai-title"
+      >
+        <div className="flex items-center justify-between border-b border-cyan-100 px-4 py-3">
+          <h2 id="ask-ai-title" className="m-0 text-base font-semibold text-cyan-800">
+            {t('askAi.title')}
+          </h2>
+          <SecondaryButton onClick={close}>{t('common.close')}</SecondaryButton>
+        </div>
+
+        {/* Announces each phase to a screen reader once, instead of every streamed word. */}
+        <p className="sr-only" role="status" aria-live="polite">{announce}</p>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4">
+          {status === 'idle' ? (
+            <div className="space-y-4 text-sm">
+              <div>
+                <p className="m-0 mb-2 text-xs font-semibold uppercase text-aura-muted">{t('askAi.action')}</p>
+                {actions.map((item) => (
+                  <label key={item} className="mb-1 flex items-center gap-2">
+                    <input type="radio" name="ai-action" checked={action === item} onChange={() => setAction(item)} />
+                    {t(`askAi.${item}`)}
+                  </label>
+                ))}
+              </div>
+              <label className="block text-xs font-semibold uppercase text-aura-muted">
+                {t('askAi.instruction')}
+                <textarea
+                  value={instruction}
+                  maxLength={limit}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-aura-border px-2.5 py-2 text-sm normal-case"
+                  rows={3}
+                />
+              </label>
+              {action !== 'regenerate' ? (
+                <div>
+                  <p className="m-0 mb-2 text-xs font-semibold uppercase text-aura-muted">{t('askAi.scope')}</p>
+                  {SCOPES.map((key) => (
+                    <label key={key} className="mb-1 flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={scope[key]}
+                        onChange={(e) => setScope((v) => ({ ...v, [key]: e.target.checked }))}
+                      />
+                      {t(`askAi.scope.${key}`)}
+                    </label>
+                  ))}
+                </div>
+              ) : null}
+              {problemWithForm ? <p className="m-0 text-xs text-aura-muted">{problemWithForm}</p> : null}
+              <PrimaryButton disabled={!canWrite || Boolean(problemWithForm) || session.active} onClick={generate}>
+                {t('askAi.generate')}
+              </PrimaryButton>
+            </div>
+          ) : null}
+
+          {streaming ? (
+            <div className="space-y-3 text-sm">
+              <p className="m-0 font-medium text-cyan-700">
+                {status === 'connecting' ? t('askAi.connecting') : t('askAi.generating')}
+              </p>
+              {status === 'phase1' ? (
+                <>
+                  <p className="m-0 whitespace-pre-wrap leading-6" aria-busy="true">{state.text}</p>
+                  {/* Provisional markers stay inert until the verdict. */}
+                  {state.citationRefs.length > 0 ? (
+                    <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 font-mono text-[12px] text-indigo-900 dark:border-aura-border dark:bg-aura-primary-soft dark:text-aura-text">
+                      {t('askAi.citation')} {state.citationRefs.join(' ')}
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+              <p className="m-0 text-xs text-aura-muted">{t('askAi.verifying')}</p>
+              <SecondaryButton onClick={() => session.stop()} title={t('askAi.stopHint')}>
+                {t('askAi.stop')}
+              </SecondaryButton>
+            </div>
+          ) : null}
+
+          {state.status === 'verified' ? (
+            <div className="space-y-3 text-sm">
+              {/* Badge first, then text (LLM-UX-1). */}
+              <EvidenceTierBadge tier={state.verdict.evidenceTier} />
+              {state.verdict.versionNo !== undefined ? (
+                <p className="m-0 text-xs text-aura-muted">{t('askAi.version', { n: state.verdict.versionNo })}</p>
+              ) : null}
+              {state.verdict.eligibility.clamped ? <p className="m-0 text-xs text-aura-muted">{t('askAi.clamped')}</p> : null}
+              {state.verdict.degradationMarkers.map((m) => (
+                <p key={`${m.stage}-${m.reason}`} className="m-0 text-xs text-amber-800">
+                  {t('askAi.degraded', { stage: m.stage, fallback: m.appliedFallback })}
+                </p>
+              ))}
+              {state.verdict.disclaimerRef ? (
+                <p className="m-0 text-xs text-aura-muted">{t('askAi.disclaimer', { ref: state.verdict.disclaimerRef })}</p>
+              ) : null}
+              {state.verdict.factConflict ? (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:bg-aura-accent-amber-soft" role="group" aria-label={t('askAi.factConflict.dismiss')}>
+                  <p className="m-0 mb-2">
+                    {t('askAi.factConflict.body', {
+                      instruction: state.verdict.factConflict.instructionValue,
+                      key: state.verdict.factConflict.factKey,
+                      established: state.verdict.factConflict.establishedValue,
+                    })}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {state.verdict.factConflict.choices.map((c) => (
+                      <SecondaryButton key={c} onClick={() => void resolve(c)}>
+                        {t(`askAi.factConflict.${c}`)}
+                      </SecondaryButton>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {conflictNote ? <p className="m-0 text-xs" role="status">{conflictNote}</p> : null}
+              {state.textState === 'loading' ? <p className="m-0 text-aura-muted">{t('askAi.textLoading')}</p> : null}
+              {state.textState === 'unavailable' ? <p className="m-0 text-aura-muted">{t('askAi.textUnavailable')}</p> : null}
+              {text ? <p className="m-0 whitespace-pre-wrap leading-6">{text}</p> : null}
+              {renderVerdict(state.verdict)}
+              {state.verdict.retrievalSetId ? (
+                <p className="m-0 text-xs text-aura-muted">{t('askAi.retrievalSet', { id: state.verdict.retrievalSetId })}</p>
+              ) : null}
+              {state.verdict.evidenceTier === 'INSUFFICIENT' || state.verdict.evidenceTier === 'NOT_COMPUTED' ? (
+                <label className="flex items-start gap-2 text-xs">
+                  <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
+                  {t('askAi.acknowledge')}
+                </label>
+              ) : null}
+              <div className="flex flex-wrap gap-2 pt-2">
+                {/* Insert and Replace only after a verdict (LLM-UX-4), only with the verified text in hand, and only
+                    after the user accepts weak evidence. Both write an unapproved version carrying the provenance. */}
+                {(['insert', 'replace'] as const).map((mode) => {
+                  const weak = state.verdict.evidenceTier === 'INSUFFICIENT' || state.verdict.evidenceTier === 'NOT_COMPUTED'
+                  return (
+                    <PrimaryButton
+                      key={mode}
+                      disabled={!canWrite || state.textState !== 'ready' || !text || (weak && !acknowledged)}
+                      onClick={() => {
+                        onInsert(text, mode, {
+                          artefactId: state.verdict.artefactId,
+                          ...(state.verdict.artefactVersionId ? { artefactVersionId: state.verdict.artefactVersionId } : {}),
+                        })
+                        close()
+                      }}
+                    >
+                      {mode === 'insert' ? t('askAi.insert') : t('askAi.insertReplace')}
+                    </PrimaryButton>
+                  )
+                })}
+                <SecondaryButton onClick={close}>{t('askAi.discard')}</SecondaryButton>
+              </div>
+            </div>
+          ) : null}
+
+          {state.status === 'refused' ? (
+            <div className="space-y-3 text-sm">
+              <p className="m-0 font-semibold">{t('askAi.refused')}</p>
+              <p className="m-0 text-aura-muted">{t('askAi.refusedReason', { reason: state.verdict.refusal?.reason ?? '' })}</p>
+              {state.verdict.retrievalSetId ? (
+                <p className="m-0 text-xs text-aura-muted">{t('askAi.retrievalSet', { id: state.verdict.retrievalSetId })}</p>
+              ) : null}
+              <div className="flex gap-2">
+                <PrimaryButton onClick={() => session.reset()}>{t('askAi.rephrase')}</PrimaryButton>
+                <SecondaryButton onClick={() => void session.retry()}>{t('askAi.tryAgain')}</SecondaryButton>
+              </div>
+            </div>
+          ) : null}
+
+          {state.status === 'unverified' ? (
+            <div className="space-y-3 text-sm">
+              <p className="m-0 font-semibold text-amber-800">
+                {state.reason === 'stopped' ? t('askAi.stopped') : t('askAi.unverifiedDraft')}
+              </p>
+              {state.text ? <p className="m-0 whitespace-pre-wrap leading-6">{state.text}</p> : null}
+              {state.reason === 'dropped' ? (
+                <p className="m-0 text-aura-muted">{state.waiting ? t('askAi.waiting') : t('askAi.dropped')}</p>
+              ) : null}
+              {state.reason === 'error' ? (
+                <p className="m-0 text-aura-muted" role="alert">{t('askAi.errorFrame')}</p>
+              ) : null}
+              {state.reason === 'dropped' && !state.waiting ? (
+                <PrimaryButton onClick={() => void session.replay()}>{t('askAi.checkResult')}</PrimaryButton>
+              ) : null}
+              {state.reason !== 'dropped' ? (
+                <SecondaryButton onClick={() => void session.retry()}>{t('askAi.tryAgain')}</SecondaryButton>
+              ) : null}
+            </div>
+          ) : null}
+
+          {state.status === 'failed-before-start' ? (
+            <FailedStart problem={state.problem} onRetry={() => void session.retry()} />
+          ) : null}
+        </div>
+      </aside>
+    </>
+  )
+}

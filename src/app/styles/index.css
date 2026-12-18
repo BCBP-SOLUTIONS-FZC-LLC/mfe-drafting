@@ -1,0 +1,4 @@
+/* Tailwind's entry only: it writes the utility classes this app's markup uses. Everything else (tokens, base, components)
+   is in web-shell's src/shared/ui/index.css. */
+@import 'tailwindcss';
+@config '../../../tailwind.config.js';

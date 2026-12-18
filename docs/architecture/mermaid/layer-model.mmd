@@ -1,0 +1,16 @@
+flowchart TB
+    host["web-shell\nloads remoteEntry.js"]
+    bootstrap["src/app\nbootstrap, routes, providers"]
+    presentation["src/presentation\npages, features, components"]
+    application["src/application\nuse cases and ports"]
+    domain["src/domain\nentities, rules, repository contract"]
+    infrastructure["src/infrastructure\nfixtures, api, telemetry, storage, config"]
+    r_and_g["Retrieval & Generation\nthrough the SDK ApiClient"]
+
+    host --> bootstrap
+    bootstrap --> presentation
+    presentation --> application
+    application --> domain
+    infrastructure --> domain
+    infrastructure --> application
+    infrastructure -.->|"drafting.ai.live"| r_and_g
