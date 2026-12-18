@@ -21,7 +21,7 @@
   "header.searchTickets": "Search tickets, tenders, clients...",
   "header.searchDrafting": "Search sections…",
   "header.notificationsEmpty": "No open comments.",
-  "permission.denied": "You can view this workspace. Changing it needs update access on tenders.",
+  "permission.denied": "You can view this workspace. AI drafting isn't available to your role.",
   "header.searchTenders": "Search tenders…",
   "header.searchUsers": "Search users by name or email…",
   "header.notifications": "Notifications",

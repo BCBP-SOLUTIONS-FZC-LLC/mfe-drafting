@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by [ADR 0008](0008-use-ai-drafting-access.md). `update:tender` is now a temporary fallback beside `use:ai-drafting`.
+Superseded by [ADR 0008](0008-use-ai-drafting-access.md). Writes now need `use:ai-drafting`; the `update:tender` fallback was removed on 2026-12-18.
 
 ## Context
 

@@ -214,11 +214,11 @@ describe('who may write (use:ai-drafting, C-7)', () => {
     return renderHook(() => useDraftingAccess(), { wrapper: platform.Wrapper }).result.current.canWrite
   }
 
-  it('lets any member with use:ai-drafting write, without update:tender', () => {
+  it('lets any member with use:ai-drafting write', () => {
     expect(access(['read:tender', 'use:ai-drafting'])).toBe(true)
   })
-  it('keeps tender admins working until the shell grants use:ai-drafting', () => {
-    expect(access(['read:tender', 'update:tender'])).toBe(true)
+  it('does not let update:tender alone write (the shell grants use:ai-drafting to every role)', () => {
+    expect(access(['read:tender', 'update:tender'])).toBe(false)
   })
   it('does not let a reader write', () => {
     expect(access(['read:tender'])).toBe(false)

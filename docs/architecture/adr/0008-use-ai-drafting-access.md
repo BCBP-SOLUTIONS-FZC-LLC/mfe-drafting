@@ -1,8 +1,8 @@
-# ADR 0008 — Writes need `use:ai-drafting`, with `update:tender` as a temporary fallback
+# ADR 0008 — Writes need `use:ai-drafting`
 
 ## Status
 
-Accepted. Supersedes [ADR 0004](0004-update-tender-grant.md).
+Accepted. Supersedes [ADR 0004](0004-update-tender-grant.md). The temporary `update:tender` fallback was removed on 2026-12-18, after web-shell `v0.7.1` granted `use:ai-drafting` to every role.
 
 ## Context
 
@@ -10,10 +10,10 @@ ADR 0004 gated writes on `update:tender`, which the shell grants to tender_admin
 
 ## Decision
 
-`useDraftingAccess` returns `canWrite = (use:ai-drafting || update:tender) && !useReadOnly()`. The `update:tender` term is transitional: without it, nobody could write until the shell ships the grant. This remote still adds no permission to the shell's role map.
+`useDraftingAccess` returns `canWrite = use:ai-drafting && !useReadOnly()`. Until web-shell `v0.7.1` it also accepted `update:tender`, because the shell granted nothing else. This remote adds no permission to the shell's role map.
 
 ## Consequences
 
-- Tender admins keep working today. Plain members get access the moment the shell grants `use:ai-drafting`, with no change here.
-- When the shell ships the grant, delete the `update:tender` term and its test ("keeps tender admins working until the shell grants use:ai-drafting"), then supersede this ADR's fallback note.
+- A plain member can draft. `update:tender` alone no longer grants writing.
+- The grant comes from the shell's role map at run time. Deploy this remote only with web-shell `v0.7.1` or later: on `v0.7.0` or earlier nobody holds `use:ai-drafting`, so nobody can draft.
 - These are UI hints. R&G and Tender authorise the request.

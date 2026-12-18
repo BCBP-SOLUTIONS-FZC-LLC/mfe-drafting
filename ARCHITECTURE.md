@@ -197,7 +197,7 @@ Theme keys `appTheme` and `themeMode` are written through the platform SDK `stor
 - All three `@bcbp-solutions-fzc-llc/*` packages are the same exact version as web-shell's (`1.0.0-alpha.12`). Upgrade the shell first.
 - Layers point inward. Presentation never imports infrastructure; adapters are chosen only in `src/app/providers/dependencies.ts`.
 - The remote never reads the access token, never opens its own stream reader and never uses `openEventStream` for the AI routes.
-- Write access is `use:ai-drafting` (with the documented `update:tender` fallback) and not read-only. UI checks are hints; the API authorises.
+- Write access is `use:ai-drafting` and not read-only (needs web-shell `v0.7.1`+). UI checks are hints; the API authorises.
 - Per-environment values come from `/config/runtime.json`. Never compile one in.
 - Every UI string is a key in `locales/en.json`.
 - `/healthz` returns `ok` on port 8080.
@@ -231,7 +231,7 @@ Recorded in [docs/architecture/adr/](docs/architecture/adr). In short:
 | C9–C11 in this remote | Matches product ownership; Tender stays in `mfe-tender` |
 | AI streams behind a port, fixture by default, real adapter by flag ([ADR 0007](docs/architecture/adr/0007-ai-streams-behind-a-port.md)) | The UI is built against R&G's real frames before R&G is deployed, and production cannot show scripted results by accident |
 | Entities use R&G's vocabularies ([ADR 0009](docs/architecture/adr/0009-entities-follow-the-rg-contract.md)) | One four-value evidence tier, eight run statuses and five section states; a source is ranked, not graded |
-| Writes need `use:ai-drafting` ([ADR 0008](docs/architecture/adr/0008-use-ai-drafting-access.md)) | A preparator is a plain member; `update:tender` stays only until the shell grants the new permission |
+| Writes need `use:ai-drafting` ([ADR 0008](docs/architecture/adr/0008-use-ai-drafting-access.md)) | A preparator is a plain member; web-shell `v0.7.1` grants it to every role |
 | Evidence badge above content | The tier is visible before draft text on review and approval |
 | Coverage script instead of a Vitest threshold | Same gate the shell and dashboard use, overridable with `COVERAGE_THRESHOLD` |
 

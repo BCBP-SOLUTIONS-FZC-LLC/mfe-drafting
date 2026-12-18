@@ -297,7 +297,7 @@ Route templates start at `/v1/…`; the client's base URL is `/api`. The request
 
 ## 9. Access
 
-`useDraftingAccess().canWrite = (use:ai-drafting || update:tender) && !useReadOnly()`. `use:ai-drafting` is the spec's permission for every role from member up. The `update:tender` term is **transitional**: web-shell `0.7.0` does not grant `use:ai-drafting`. Remove the fallback when it does ([ADR 0008](../architecture/adr/0008-use-ai-drafting-access.md)). Standalone has no grants, so the screens are view-only. Read-only workspaces disable every write and Generate.
+`useDraftingAccess().canWrite = use:ai-drafting && !useReadOnly()`. `use:ai-drafting` is the spec's permission for every role from member up; web-shell `v0.7.1` grants it to all four roles ([ADR 0008](../architecture/adr/0008-use-ai-drafting-access.md)). The permission comes from the shell's role map at run time, so **this remote must be deployed only with web-shell `v0.7.1` or later**: on `v0.7.0` or earlier nobody can write. Standalone has no grants, so the screens are view-only. Read-only workspaces disable every write and Generate.
 
 ## 10. Observability
 
@@ -351,7 +351,6 @@ No tokens are read or stored. The SDK sends the token only to the page's own ori
 |---|---|---|
 | 1 | **Turn on `drafting.ai.live`** | R&G deployed with a Model Gateway; web-shell's stream deployment items (collector allowlist, stream path check, CloudFront buffering); Tender's Section reads for real `tenderId`, `tenderSectionRef`, `sectionType` |
 | 2 | Confirm the assumed contracts | A-9 response shape (`{content}`), the A-7 path, fact-conflict `choices` as strings, `missed_items` as strings, the `completeness` and `groundedness` field names, the scope chip → `collection_types` map |
-| 3 | Remove the `update:tender` fallback | web-shell granting `use:ai-drafting` |
 | 4 | Tender persistence of Insert / Replace | Tender's draft write carrying `artefact_id` and `artefact_version_id` (LLM-UX-4); today it updates the session fixture |
 | 5 | Replayed answers and regenerations | A-4 for an R-2 replay. For an A-6 replay, a section version number on the verdict (LLM-FE-Q8) so A-9 can be called with the right number |
 | 6 | "Compare with previous" and the sources page (C9b) | Their screens; the drawer shows the retrieval set id as text |
