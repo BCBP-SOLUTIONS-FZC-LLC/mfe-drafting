@@ -60,7 +60,7 @@ The image serves `/config/runtime.json` from `public/config/runtime.json` unless
 
 ## Branches and PRs
 
-PR #2 (initial remote) and #8 (quota notice) are merged; #10 (section version number, citation map, first byte) is open. Branch from `main`. Commit and push only when asked. Never merge with `--admin` unless the user says so.
+PR #2 (initial remote), #8 (quota notice) and #10 (section version number, citation map, first byte) are merged. Branch from `main`. Commit and push only when asked. Never merge with `--admin` unless the user says so.
 
 ## Claude Code settings
 
