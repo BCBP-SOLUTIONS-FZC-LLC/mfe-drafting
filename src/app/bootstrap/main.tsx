@@ -8,11 +8,14 @@ import '@fontsource-variable/inter'
 import { MFEErrorBoundary } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import App from '../App'
 import { APP_ID } from '../../shared/constants/app'
+import { enableQueryScenarios } from '../../infrastructure/fixtures/generationStream'
 import { startStandalone } from '../../infrastructure/configuration/standalone'
 import { readStoredAppTheme } from '../../infrastructure/storage/themePreference'
 import { showAppTheme } from '../../presentation/theme/themeMode'
 
 showAppTheme(readStoredAppTheme())
+// Standalone only: ?aiCase=<scenario> picks the fixture AI stream case.
+enableQueryScenarios()
 
 const root = document.getElementById('app')
 if (!root) {

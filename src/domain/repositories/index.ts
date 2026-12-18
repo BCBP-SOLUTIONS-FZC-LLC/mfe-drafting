@@ -1,3 +1,4 @@
+import type { AiProvenance } from '../entities/generation'
 import type { ApprovalRecord, DraftingInfo, GenerationJob, SaveResult, SectionSummary, SectionWorkspace } from '../entities/drafting'
 
 export type LoadOptions = { signal: AbortSignal }
@@ -26,7 +27,9 @@ export interface DraftingRepository {
   discardSection(id: string): void
   mergeSection(id: string): void
   setViewingVersion(id: string, version: number): void
-  insertParagraph(id: string, text: string): void
+  insertParagraph(id: string, text: string, provenance?: AiProvenance): void
+  /** Replace draft: the AI text becomes the body. Both write an unapproved version carrying the provenance. */
+  replaceBody(id: string, text: string, provenance?: AiProvenance): void
   removeClaim(id: string, claimId: string): void
   acceptClaim(id: string, claimId: string): void
   ignoreGap(id: string, gapId: string): void

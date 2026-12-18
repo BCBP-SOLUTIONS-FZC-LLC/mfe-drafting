@@ -13,12 +13,12 @@
 // SDK's rules and docs/observability/metrics.md, so the inventory cannot drift from the code.
 import { getServiceMeter, type Counter, type Histogram } from '@bcbp-solutions-fzc-llc/frontend-sdk/metrics'
 import { getLogger } from '@bcbp-solutions-fzc-llc/frontend-sdk/logging'
-import { ACTIONS, SCREENS, type ActionOutcome, type DraftingAction, type DraftingScreen, type DraftingTelemetry, type LoadOutcome, type LoadTrigger } from '../../application/ports/telemetry'
+import { ACTIONS, GENERATION_KINDS, GENERATION_RESULTS, SCREENS, type ActionOutcome, type DraftingAction, type DraftingScreen, type DraftingTelemetry, type GenerationKindLabel, type GenerationResultLabel, type LoadOutcome, type LoadTrigger } from '../../application/ports/telemetry'
 import { APP_ID } from '../../shared/constants/app'
 
 export const METRIC_PREFIX = 'portal_drafting_'
 
-export { ACTIONS, SCREENS }
+export { ACTIONS, GENERATION_KINDS, GENERATION_RESULTS, SCREENS }
 export type { ActionOutcome, DraftingAction, DraftingScreen, LoadOutcome, LoadTrigger }
 
 type Definition = {
@@ -59,6 +59,12 @@ export const METRICS = {
     type: 'counter',
     help: 'Drafting changes the user completed, by action and outcome. A version conflict or a missing choice is failure. success means the session store accepted the change.',
     labels: { action: ACTIONS, outcome: ['success', 'failure', 'error'] as const },
+  },
+  generations: {
+    name: 'portal_drafting_generations_total',
+    type: 'counter',
+    help: 'AI generation streams that ended, by kind and how: verified (a verdict), refused (a verdict with no text), error (an error frame), dropped (connection lost), stopped (by the user) or failed (a refusal or fault before the first byte).',
+    labels: { kind: GENERATION_KINDS, result: GENERATION_RESULTS },
   },
 } as const satisfies Record<string, Definition>
 
@@ -111,6 +117,7 @@ export const metricsTelemetry: DraftingTelemetry = {
   stepUpRequested,
   stepUpFinished: recordStepUpResult,
   actionFinished: recordAction,
+  generationFinished: recordGeneration,
 }
 
 /** Step-up finished. success is recorded only after reauthenticate() resolves and the approval is stored. */
@@ -121,4 +128,9 @@ export function recordStepUpResult(outcome: ActionOutcome): void {
 /** A drafting change the session store accepted (success) or refused (failure). */
 export function recordAction(action: DraftingAction, outcome: ActionOutcome): void {
   recordMetric('actions', 1, { action, outcome })
+}
+
+/** An AI generation stream ended. */
+export function recordGeneration(kind: GenerationKindLabel, result: GenerationResultLabel): void {
+  recordMetric('generations', 1, { kind, result })
 }

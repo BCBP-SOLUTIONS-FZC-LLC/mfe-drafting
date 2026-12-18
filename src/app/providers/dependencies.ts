@@ -11,7 +11,19 @@ import {
   SaveSectionUseCase,
   SignApprovalUseCase,
 } from '../../application/use-cases/drafting'
+import { getFlag } from '@bcbp-solutions-fzc-llc/frontend-sdk/flags'
+import { createApiClient } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
+import type { ArtefactContent } from '../../application/ports/artefactContent'
+import type { GenerationStream } from '../../application/ports/generationStream'
 import type { DraftingRepository } from '../../domain/repositories'
+import { httpArtefactContent, httpGenerationStream } from '../../infrastructure/api/generationStream.http'
+import {
+  defaultScenario,
+  fixtureArtefactContent,
+  fixtureGenerationStream,
+  switchedArtefactContent,
+  switchedGenerationStream,
+} from '../../infrastructure/fixtures/generationStream'
 import { draftingSession } from '../../infrastructure/fixtures/draftingRepository'
 import { metricsTelemetry } from '../../infrastructure/telemetry/metrics'
 import type { Dependencies } from '../../presentation/dependencies'
@@ -19,10 +31,31 @@ import type { Dependencies } from '../../presentation/dependencies'
 export type Infrastructure = {
   drafting: DraftingRepository
   telemetry: DraftingTelemetry
+  /** The AI streams: R&G when the runtime flag `drafting.ai.live` is on, the fixture otherwise. */
+  generation: GenerationStream
+  artefacts: ArtefactContent
 }
 
+/** Platform runtime flag, off unless an environment turns it on once R&G is deployed with a Model Gateway. */
+const aiLive = () => getFlag('drafting.ai.live', false)
+let liveApi: ReturnType<typeof createApiClient> | undefined
+const liveClient = () => (liveApi ??= createApiClient({ mfe: 'drafting' }))
+
 export function defaultInfrastructure(): Infrastructure {
-  return { drafting: draftingSession(), telemetry: metricsTelemetry }
+  return {
+    drafting: draftingSession(),
+    telemetry: metricsTelemetry,
+    generation: switchedGenerationStream(
+      () => httpGenerationStream(liveClient()),
+      fixtureGenerationStream({ scenario: defaultScenario }),
+      aiLive,
+    ),
+    artefacts: switchedArtefactContent(
+      () => httpArtefactContent(liveClient()),
+      fixtureArtefactContent(),
+      aiLive,
+    ),
+  }
 }
 
 export function createDependencies(overrides: Partial<Infrastructure> = {}): Dependencies {
@@ -41,6 +74,8 @@ export function createDependencies(overrides: Partial<Infrastructure> = {}): Dep
       signApproval: new SignApprovalUseCase(infra.drafting),
     },
     telemetry: infra.telemetry,
+    generation: infra.generation,
+    artefacts: infra.artefacts,
     session: infra.drafting,
   }
 }

@@ -6,8 +6,37 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ## [Unreleased]
 
+### Changed
+
+- `QuotaNotice`: the Buy tokens and Upgrade links carry `?from=ai-quota`; the reset date is read from Commercial UM-T1 `period.end` (`GET /v1/tenants/:id/usage`), with the UTC month start only as a fallback (members, who cannot read UM-T1, get no call and no date); Upgrade shows only with `change:plan` (Buy tokens stays on `manage:subscription`).
+
+- Writing needs `use:ai-drafting` only; the `update:tender` fallback is removed (web-shell v0.7.1 grants it to every role). **Deploy only with web-shell v0.7.1 or later**: on v0.7.0 or earlier nobody can write.
+
+- Dependency bumps in one change: image builder `node:25-bookworm`, runtime `nginx-unprivileged:1.31-alpine`, `github/codeql-action` 4.39.7.
+
+### Fixed
+
+- A replayed regeneration no longer calls A-9 with the artefact version number (A-9 wants the section version); it shows "nothing to insert" until R&G puts the section version on the verdict.
+- Image: `apk upgrade` on the pinned nginx base so the Trivy gate passes (pcre2, busybox, libtiff, zlib had fixes the base lacked).
+
 ### Added
 
+- CI and release pipeline, modelled on `mfe-operator`: `ci.yml`, `validate-test`, `validate-quality`, `validate-dependencies` (OWASP), `changelog-check`, `release.yml`, the scripts they call, CODEOWNERS, Dependabot, issue and PR templates, `.trivyignore`, `.gitattributes`.
+
+### Documentation
+
+- Added the low-level design (`docs/lld`) and the `.claude/` guidance folder. README, ARCHITECTURE, the diagrams, the assessment, test README, CONTRIBUTING and VERSIONING now match the code: `./App` takes no props, the shell draws the frame, the AI streams and the `drafting.ai.live` flag, ADRs 0007–0009 (0004 superseded).
+
+### Changed
+
+- Entities re-shaped to the R&G contract (LLM spec C-4, C-5, C-7, C-9): evidence is one tier (`SUPPORTED`, `PARTIAL`, `INSUFFICIENT`, `NOT_COMPUTED`) instead of letter grades, and a source shows its rank, not a grade. A generation run has the eight run statuses and failure reasons, its sections the five generation states (`gap` and `failed` included, plus "flagged for review"), and its outline is `{ref, type}[]` with a version and gate expiry. The dashboard, overview, workspace and approval screens show them; a run status and a section state are never shown on the same chip as an evidence tier.
+- Writes are gated on `use:ai-drafting` and a workspace that is not read-only. `update:tender` still counts until web-shell grants `use:ai-drafting` (remove that fallback then).
+- Platform SDK, webpack-preset and eslint-plugin moved to `1.0.0-alpha.12`, the version web-shell is on. Dev dependencies patched (`npm audit`: 0). `dist/` is no longer tracked.
+
+### Added
+
+- AI streams (R-2 answers, R-3 section drafts, A-6 regenerate) behind a `GenerationStream` port, with the requests in R&G's wire shape (snake_case, `tender_section_ref`, `scope.collection_types`, `base_version_id`) and the real verdict (`claim_ordinal` citations, groundedness counts, completeness, eligibility). Adapters: a fixture that scripts every case (`?aiCase=<scenario>`, standalone only) and `httpGenerationStream` over `ApiClient.stream()`; the runtime flag `drafting.ai.live` (default off) chooses per call. A state machine handles one stream per Section, an idempotency key per intent, replay with backoff after a drop (the stored text is then read with A-9, never the partial text), Stop, and fact-conflict resolution (A-7). The Ask AI drawer shows the tier badge first, the verdict detail, the disclaimer and refusal reason, needs an explicit acknowledgement to insert a not-graded or insufficient result, offers Insert and Replace (both store the artefact provenance on the section) and Regenerate, validates the instruction and sources, and announces phases to screen readers. New metric `portal_drafting_generations_total`.
+- `drafting.ai.live` is off until R&G is deployed with a Model Gateway and Tender's Section reads replace the fixture `tenderId` / `tenderSectionRef` / `sectionType`.
 - Module Federation remote `drafting` exposing `./App` (`remoteEntry.js`). React, React DOM, and the platform SDK are strict singletons from the shell. Built with Rsbuild.
 - Drafting screens C9–C11 at `/drafting/*` (workspace basename `/t/<slug>`), with fixture data in `src/infrastructure/fixtures/snapshot.ts`:
   - C9 section workspace (draft/review), unsupported claims, gap markers, stale version conflict

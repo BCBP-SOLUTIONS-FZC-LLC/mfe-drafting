@@ -2,10 +2,13 @@ import type { ApprovalRecord, DraftingSnapshot, GenerationJob, SectionWorkspace 
 
 const methodology: SectionWorkspace = {
   id: 'sec-methodology',
+  tenderId: 'tender-1',
+  tenderSectionRef: 'methodology',
+  sectionType: 'methodology',
   tenderTitle: 'Digital Transformation Program',
   deliverableName: 'Technical Proposal',
   sectionName: 'Methodology',
-  grade: 'A',
+  evidenceTier: 'SUPPORTED',
   version: 12,
   latestVersion: 13,
   viewingVersion: 12,
@@ -27,7 +30,7 @@ const methodology: SectionWorkspace = {
       id: 'src-1',
       name: 'Tender.pdf',
       page: 22,
-      confidence: 'A',
+      rank: 1,
       quote:
         'The Supplier shall describe a phased implementation approach covering discovery, build, and transition.',
       whySelected: 'Matches methodology requirement in evaluation criteria §4.2',
@@ -36,7 +39,7 @@ const methodology: SectionWorkspace = {
       id: 'src-2',
       name: 'Company-History.pdf',
       page: 8,
-      confidence: 'B',
+      rank: 2,
       quote: 'Delivered 40+ public-sector transformation programmes since 2018.',
       whySelected: 'Supports organisational capability claims',
     },
@@ -72,10 +75,13 @@ const methodology: SectionWorkspace = {
 
 const executive: SectionWorkspace = {
   id: 'sec-exec',
+  tenderId: 'tender-1',
+  tenderSectionRef: 'executive_summary',
+  sectionType: 'executive_summary',
   tenderTitle: 'Digital Transformation Program',
   deliverableName: 'Technical Proposal',
   sectionName: 'Executive Summary',
-  grade: 'B',
+  evidenceTier: 'PARTIAL',
   version: 4,
   latestVersion: 4,
   viewingVersion: 4,
@@ -97,7 +103,7 @@ const executive: SectionWorkspace = {
       id: 'src-exec-1',
       name: 'Evaluation-Criteria.pdf',
       page: 2,
-      confidence: 'A',
+      rank: 1,
       quote: 'The executive summary shall state outcomes, team, and commitments in no more than two pages.',
       whySelected: 'Defines what the executive summary must contain',
     },
@@ -117,10 +123,13 @@ const executive: SectionWorkspace = {
 
 const risk: SectionWorkspace = {
   id: 'sec-risk',
+  tenderId: 'tender-1',
+  tenderSectionRef: 'risk_matrix',
+  sectionType: 'risk_matrix',
   tenderTitle: 'Digital Transformation Program',
   deliverableName: 'Technical Proposal',
   sectionName: 'Risk Matrix',
-  grade: 'A',
+  evidenceTier: 'SUPPORTED',
   version: 2,
   latestVersion: 2,
   viewingVersion: 2,
@@ -142,7 +151,7 @@ const risk: SectionWorkspace = {
       id: 'src-risk-1',
       name: 'Risk-Register.xlsx',
       page: 1,
-      confidence: 'A',
+      rank: 1,
       quote: 'Data migration slips when the source extract is late; the response is a parallel rehearsal.',
       whySelected: 'Primary risk and the agreed response',
     },
@@ -155,17 +164,28 @@ const risk: SectionWorkspace = {
 const generation: GenerationJob = {
   id: 'gen-tech-1',
   title: 'Technical Proposal Generation',
-  status: 'awaiting_outline',
+  status: 'awaiting_outline_approval',
   progress: 72,
-  currentStage: 'Generating Methodology',
-  outline: ['Executive Summary', 'Organization Profile', 'Technical Approach', 'Delivery Plan', 'Risk Matrix'],
+  currentStage: 'stage1',
+  outline: {
+    state: 'ready',
+    version: 1,
+    gateExpiresAt: '2026-12-25T00:00:00.000Z',
+    sections: [
+      { ref: 'executive_summary', type: 'executive_summary' },
+      { ref: 'organization_profile', type: 'organization_profile' },
+      { ref: 'technical_approach', type: 'technical_approach' },
+      { ref: 'delivery_plan', type: 'delivery_plan' },
+      { ref: 'risk_matrix', type: 'risk_matrix' },
+    ],
+  },
   sections: [
-    { id: 's1', name: 'Executive Summary', status: 'done', grade: 'A', progress: 100, sources: 12, claimsVerified: 9 },
-    { id: 's2', name: 'Company Profile', status: 'done', grade: 'A', progress: 100, sources: 18, claimsVerified: 14 },
-    { id: 's3', name: 'Methodology', status: 'running', grade: 'A', progress: 85, sources: 27, claimsVerified: 18 },
-    { id: 's4', name: 'Deliverables', status: 'pending' },
-    { id: 's5', name: 'Risk Management', status: 'pending' },
-    { id: 's6', name: 'Pricing', status: 'pending' },
+    { id: 's1', name: 'Executive Summary', state: 'complete', evidenceTier: 'SUPPORTED', progress: 100, sources: 12, claimsVerified: 9 },
+    { id: 's2', name: 'Company Profile', state: 'complete', evidenceTier: 'SUPPORTED', progress: 100, sources: 18, claimsVerified: 14, flaggedForReview: true },
+    { id: 's3', name: 'Methodology', state: 'generating', progress: 85, sources: 27, claimsVerified: 18 },
+    { id: 's4', name: 'Deliverables', state: 'pending' },
+    { id: 's5', name: 'Risk Management', state: 'pending' },
+    { id: 's6', name: 'Pricing', state: 'pending' },
   ],
 }
 
@@ -173,20 +193,50 @@ const pausedGeneration: GenerationJob = {
   id: 'gen-quota',
   title: 'Commercial Schedule Generation',
   status: 'suspended',
+  failureReason: 'quota_exhausted',
   progress: 40,
-  currentStage: 'Waiting for token quota',
-  outline: ['Pricing', 'Assumptions'],
-  quotaExhausted: true,
+  currentStage: 'stage2',
+  outline: {
+    state: 'approved',
+    version: 2,
+    sections: [
+      { ref: 'pricing', type: 'pricing' },
+      { ref: 'assumptions', type: 'assumptions' },
+    ],
+  },
   sections: [
-    { id: 'q1', name: 'Pricing', status: 'running', progress: 40, sources: 4, claimsVerified: 1 },
-    { id: 'q2', name: 'Assumptions', status: 'pending' },
+    { id: 'q1', name: 'Pricing', state: 'generating', progress: 40, sources: 4, claimsVerified: 1 },
+    { id: 'q2', name: 'Assumptions', state: 'pending' },
+  ],
+}
+
+/** A finished run with a gap and a failed section: neither blocks the document. */
+const finishedGeneration: GenerationJob = {
+  id: 'gen-finished',
+  title: 'Pricing Schedule Generation',
+  status: 'complete',
+  progress: 100,
+  currentStage: 'coherence',
+  outline: {
+    state: 'approved',
+    version: 1,
+    sections: [
+      { ref: 'pricing', type: 'pricing' },
+      { ref: 'assumptions', type: 'assumptions' },
+      { ref: 'exclusions', type: 'exclusions' },
+    ],
+  },
+  sections: [
+    { id: 'd1', name: 'Pricing', state: 'complete', evidenceTier: 'PARTIAL', progress: 100, sources: 6, claimsVerified: 5 },
+    { id: 'd2', name: 'Assumptions', state: 'gap', gapReason: 'insufficient_twice' },
+    { id: 'd3', name: 'Exclusions', state: 'failed', failureReason: 'inference_unavailable' },
   ],
 }
 
 const approval: ApprovalRecord = {
   id: 'apr-tech-1',
   deliverableName: 'Technical Proposal',
-  grade: 'A',
+  evidenceTier: 'SUPPORTED',
   supportedClaims: 84,
   openComments: 3,
   openGaps: 1,
@@ -198,7 +248,7 @@ const approval: ApprovalRecord = {
 const scheduleApproval: ApprovalRecord = {
   id: 'apr-schedule',
   deliverableName: 'Commercial Schedule',
-  grade: 'B',
+  evidenceTier: 'PARTIAL',
   supportedClaims: 12,
   openComments: 0,
   openGaps: 0,
@@ -211,7 +261,7 @@ const scheduleApproval: ApprovalRecord = {
 export function createSnapshot(): DraftingSnapshot {
   return structuredClone({
     sections: [methodology, executive, risk],
-    jobs: [generation, pausedGeneration],
+    jobs: [generation, pausedGeneration, finishedGeneration],
     approvals: [approval, scheduleApproval],
   })
 }

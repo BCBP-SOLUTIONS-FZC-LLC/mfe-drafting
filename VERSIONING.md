@@ -19,10 +19,10 @@ We use [SemVer 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH` (e.g. `v1.2.3`).
 | In scope (SemVer applies) | Out of scope (may change without MAJOR) |
 |---------------------------|------------------------------------------|
 | Federation container `name` (`drafting`), `filename` (`remoteEntry.js`), and the `./App` expose in `rsbuild.config.ts` | Internal file layout under `src/`, component names that are not the exposed `./App`, CSS class names |
-| Props `./App` accepts: optional `userLabel` (string) and optional `onLogout` (function) | Mock section, approval, and generation rows. They are fixture data, not an API |
+| `./App` takes no props. The shell owns the user, sign-out and theme | Mock section, approval, and generation rows. They are fixture data, not an API |
 | Shared singletons and their `requiredVersion`: `react` `^19.3.0`, `react-dom` `^19.3.0`, `react-router-dom` `^7.18.4` | Patch-level upgrades inside those ranges |
 | Routes `/drafting`, `/drafting/sections/:sectionId`, `/drafting/approve/:deliverableId`, and `/drafting/generate/:jobId`, under the workspace basename `/t/<slug>` when the URL has one. Opened alone, unknown paths redirect to `/drafting` | Copy, badge labels, and theme class names |
-| `auth.signInUrl` in `/config/runtime.json`: where logout sends the browser when the shell did not pass `onLogout` | The file mounted in a given environment. A production image must mount its own `runtime.json` |
+| `auth.signInUrl` in `/config/runtime.json`: where logout sends the browser on the standalone page. Also `flags["drafting.ai.live"]`, which turns the real AI adapter on (default off) | The file mounted in a given environment. A production image must mount its own `runtime.json` |
 | Image listen port **8080**, `GET /healthz` (plain `ok`), `GET /` (document with `id="app"`), `GET /remoteEntry.js` (no-cache), hashed files under `/assets/` | nginx config comments, cache headers on files other than the ones named here |
 | `package.json` `version` once a tag exists — it must match the Git tag without the `v` | The npm package name. It is not published |
 

@@ -1,4 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { ArtefactContent } from '../application/ports/artefactContent'
+import type { GenerationStream } from '../application/ports/generationStream'
 import type { DraftingTelemetry } from '../application/ports/telemetry'
 import type {
   ApproveOutlineUseCase,
@@ -33,6 +35,8 @@ export type DraftingSession = {
 export type Dependencies = {
   useCases: UseCases
   telemetry: DraftingTelemetry
+  generation: GenerationStream
+  artefacts: ArtefactContent
   session: DraftingSession
 }
 

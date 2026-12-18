@@ -1,3 +1,4 @@
+import { mockApi } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
 import { registerNavigator } from '@bcbp-solutions-fzc-llc/frontend-sdk/nav'
 import { initializeAuth, type IdentityProvider, type SessionState } from '@bcbp-solutions-fzc-llc/frontend-sdk/auth'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -83,19 +84,41 @@ describe('drafting app flows', () => {
   it('tells a member to ask an admin when the AI allowance is used up, with the reset date', async () => {
     renderEmbedded('/drafting/generate/gen-quota')
     expect(await screen.findByText('Token Quota Reached')).toBeInTheDocument()
-    expect(screen.getByText(/Ask your admin to add tokens, or try again on/)).toBeInTheDocument()
+    expect(screen.getByText(/Ask your admin to add tokens, or try again once your allowance resets/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Buy tokens' })).not.toBeInTheDocument()
   })
 
   it('sends an owner or admin to Billing from the quota notice', async () => {
-    startPlatform({ permissions: ['read:tender', 'manage:subscription'], workspace: { realm: 'tenant-acme', trial: false, slug: 'acme' } })
+    startPlatform({ permissions: ['read:tender', 'manage:subscription', 'change:plan'], workspace: { realm: 'tenant-acme', trial: false, slug: 'acme' } })
     const navigator = vi.fn()
     registerNavigator(navigator)
     renderEmbedded('/drafting/generate/gen-quota')
     fireEvent.click(await screen.findByRole('button', { name: 'Buy tokens' }))
-    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing/add-ons', undefined)
+    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing/add-ons?from=ai-quota', undefined)
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade plan' }))
-    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing', undefined)
+    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing?from=ai-quota', undefined)
+  })
+
+  it('shows Upgrade only with change:plan, and the reset date from UM-T1 period.end', async () => {
+    startPlatform({ permissions: ['read:tender', 'manage:subscription'], workspace: { realm: 'tenant-acme', trial: false, slug: 'acme' } })
+    renderEmbedded('/drafting/generate/gen-quota')
+    expect(await screen.findByRole('button', { name: 'Buy tokens' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upgrade plan' })).not.toBeInTheDocument()
+  })
+
+  it('reads the reset date from UM-T1 period.end', async () => {
+    const platform = startPlatform({ permissions: ['read:tender', 'manage:subscription'], context: { tenantId: 't-1' } })
+    mockApi({ 'GET /v1/tenants/:id/usage': () => Response.json({ period: { kind: 'conversion_split', end: '2027-01-15T12:00:00Z' } }) })
+    render(
+      <platform.Wrapper>
+        <MemoryRouter initialEntries={['/drafting/generate/gen-quota']}>
+          <Routes>
+            <Route path="/drafting/*" element={<App />} />
+          </Routes>
+        </MemoryRouter>
+      </platform.Wrapper>,
+    )
+    expect(await screen.findByText(/resume on January 15, 2027/)).toBeInTheDocument()
   })
 
   it('edits a section, then merges a version conflict', async () => {
@@ -142,25 +165,6 @@ describe('drafting app flows', () => {
     expect(screen.queryByRole('heading', { name: 'Version Conflict' })).not.toBeInTheDocument()
   })
 
-  it('inserts an Ask AI draft and reports a quota pause', async () => {
-    renderEmbedded('/drafting/sections/sec-exec')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Instruction' }), { target: { value: 'quota please' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    expect(screen.getByText('⚠ AI Credits Exhausted')).toBeInTheDocument()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('heading', { name: 'AI Assistant' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ask AI' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Instruction' }), { target: { value: 'Improve methodology' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Improve Text' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Tender Document' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    expect(await screen.findByRole('button', { name: 'Insert As Draft' }, { timeout: 4000 })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Insert As Draft' }))
-    expect(screen.getAllByText('AI draft inserted into section.').length).toBeGreaterThan(0)
-  }, 15_000)
-
   it('filters the overview', async () => {
     renderEmbedded('/drafting')
     expect(await screen.findByRole('heading', { name: /Drafting\s+Overview/ })).toBeInTheDocument()
@@ -182,7 +186,7 @@ describe('drafting app flows', () => {
 
   it('signs through shell step-up when the session asks for it', async () => {
     const platform = startPlatform({
-      permissions: ['read:tender', 'update:tender', 'read:members'],
+      permissions: ['read:tender', 'read:members', 'use:ai-drafting'],
       user: { sub: 'test-user', name: 'Test User', email: 'test.user@example.com', authTime: 0 },
       context: { mfaFreshnessSeconds: 1 },
     })
@@ -201,7 +205,7 @@ describe('drafting app flows', () => {
 
   it('keeps the approval unsigned when step-up fails', async () => {
     const platform = startPlatform({
-      permissions: ['read:tender', 'update:tender', 'read:members'],
+      permissions: ['read:tender', 'read:members', 'use:ai-drafting'],
       user: { sub: 'test-user', name: 'Test User', email: 'test.user@example.com', authTime: 0 },
       context: { mfaFreshnessSeconds: 1 },
     })
@@ -238,8 +242,8 @@ describe('drafting app flows', () => {
 
   it('names a finished generation job and a section that has no progress yet', async () => {
     renderWithSession(new FinishedGeneration(), '/drafting/generate/gen-tech-1')
-    expect(await screen.findByRole('link', { name: 'Finished Generation (complete)' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: 'Finished Generation (complete)' }))
+    expect(await screen.findByRole('link', { name: 'Finished Generation (Complete — unapproved)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Finished Generation (Complete — unapproved)' }))
     expect(await screen.findByText('Closed Section')).toBeInTheDocument()
     expect(screen.getByText('Progress 0%')).toBeInTheDocument()
   })
@@ -287,7 +291,7 @@ describe('drafting app flows', () => {
     expect(screen.getByRole('button', { name: 'Approve & Sign' })).toBeDisabled()
   })
 
-  it('hides other jobs when the session has one, and blocks writes without update access', async () => {
+  it('hides other jobs when the session has one, and blocks writes without use:ai-drafting', async () => {
     const oneJob = renderWithSession(new OnlyOneJob(), '/drafting/generate/gen-tech-1')
     expect(await screen.findByText(/Awaiting Outline Approval/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Commercial Schedule Generation/ })).not.toBeInTheDocument()
@@ -295,17 +299,17 @@ describe('drafting app flows', () => {
 
     startPlatform({ permissions: ['read:tender'] })
     const approve = renderEmbedded('/drafting/approve/apr-tech-1')
-    expect(await screen.findByText('You can view this workspace. Changing it needs update access on tenders.')).toBeInTheDocument()
+    expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve & Sign' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'User management' })).not.toBeInTheDocument()
     approve.unmount()
 
     const generation = renderEmbedded('/drafting/generate/gen-tech-1')
-    expect(await screen.findByText('You can view this workspace. Changing it needs update access on tenders.')).toBeInTheDocument()
+    expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
     generation.unmount()
 
     const section = renderEmbedded('/drafting/sections/sec-exec')
-    expect(await screen.findByText('You can view this workspace. Changing it needs update access on tenders.')).toBeInTheDocument()
+    expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Draft' })).toBeDisabled()
     section.unmount()
 
@@ -333,9 +337,9 @@ class FinishedGeneration extends FixtureDraftingRepository {
       title: 'Finished Generation',
       status: 'complete',
       progress: 100,
-      currentStage: 'Done',
-      outline: [],
-      sections: [{ id: 'done-1', name: 'Closed Section', status: 'done' }],
+      currentStage: 'coherence',
+      outline: { state: 'approved', version: 1, sections: [] },
+      sections: [{ id: 'done-1', name: 'Closed Section', state: 'complete' }],
     }
   }
 

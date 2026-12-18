@@ -5,7 +5,7 @@ import { APP_ID } from '../../shared/constants/app'
 import { AskAiDrawer } from '../components/drafting/AskAiDrawer'
 import { DraftingDialog } from '../components/drafting/DraftingDialog'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
-import { AccentButton, DangerButton, EvidenceGradeBadge, InfoButton, MessageBanner, PageHeader, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
+import { AccentButton, DangerButton, EvidenceTierBadge, InfoButton, MessageBanner, PageHeader, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
 import { useDependencies } from '../dependencies'
 import { useSection } from '../features/useDraftingData'
 import { useDraftingAccess } from '../features/useDraftingAccess'
@@ -58,7 +58,7 @@ export default function SectionWorkspacePage() {
 
       <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <EvidenceGradeBadge grade={section.grade} />
+          <EvidenceTierBadge tier={section.evidenceTier} />
           <label className="text-sm text-aura-muted">
             {t('section.version')}{' '}
             <select
@@ -96,7 +96,7 @@ export default function SectionWorkspacePage() {
 
       {mode === 'review' ? (
         <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
-          <EvidenceGradeBadge grade={section.grade} />
+          <EvidenceTierBadge tier={section.evidenceTier} />
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
             <p className="m-0">{t('section.completeness', { value: section.completeness })}</p>
             <p className="m-0">{t('section.unsupported', { count: section.unsupportedCount })}</p>
@@ -124,9 +124,7 @@ export default function SectionWorkspacePage() {
               <li key={source.id} className="rounded-lg border border-aura-border p-3">
                 <p className="m-0 text-sm font-medium">{source.name}</p>
                 <p className="mt-1 text-xs text-aura-muted">{t('common.page', { page: source.page })}</p>
-                <div className="mt-2">
-                  <EvidenceGradeBadge grade={source.confidence} />
-                </div>
+                <p className="mt-1 text-xs text-aura-muted">{t('section.sourceRank', { rank: source.rank })}</p>
                 <p className="mt-2 rounded bg-indigo-50 px-2 py-1 font-mono text-[12px] text-indigo-900 dark:bg-aura-primary-soft dark:text-aura-text">{source.quote}</p>
                 <p className="mt-2 text-xs text-aura-muted">{t('section.whySelected', { reason: source.whySelected })}</p>
               </li>
@@ -397,11 +395,20 @@ export default function SectionWorkspacePage() {
       <AskAiDrawer
         open={askAiOpen}
         canWrite={canWrite}
+        target={{
+          tenderId: section.tenderId,
+          tenderSectionRef: section.tenderSectionRef,
+          sectionType: section.sectionType,
+          ...(section.aiProvenance?.artefactId && section.aiProvenance.artefactVersionId
+            ? { artefactId: section.aiProvenance.artefactId, baseVersionId: section.aiProvenance.artefactVersionId }
+            : {}),
+        }}
         onClose={() => setAskAiOpen(false)}
-        onInsert={(text) => {
-          useCases.changeSection.insertParagraph(section.id, text)
+        onInsert={(text, mode, provenance) => {
+          if (mode === 'replace') useCases.changeSection.replaceBody(section.id, text, provenance)
+          else useCases.changeSection.insertParagraph(section.id, text, provenance)
           telemetry.actionFinished('insert', 'success')
-          setMessage(text)
+          setMessage(t('askAi.insertText'))
         }}
       />
     </div>

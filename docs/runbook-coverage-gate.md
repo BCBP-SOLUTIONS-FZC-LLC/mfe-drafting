@@ -13,7 +13,7 @@ npm run test:ci
 
 ## What usually dropped it
 
-- A new branch in `src/presentation/pages/SectionWorkspacePage.tsx`, `AskAiDrawer`, or `src/app/layouts/AppShellLayout.tsx` without an assertion in `test/e2e/app-flows.test.tsx`.
+- A new branch in `src/presentation/pages/SectionWorkspacePage.tsx`, `AskAiDrawer`, or `src/app/layouts/PageLayout.tsx` without an assertion in `test/e2e/app-flows.test.tsx`.
 
 ## Fix
 

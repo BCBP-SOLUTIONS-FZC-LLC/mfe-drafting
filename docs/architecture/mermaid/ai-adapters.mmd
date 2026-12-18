@@ -1,0 +1,15 @@
+flowchart LR
+    drawer["AskAiDrawer"]
+    session["GenerationSession\nstate machine"]
+    port["GenerationStream\nArtefactContent ports"]
+    switch{"flag\ndrafting.ai.live"}
+    fixture["fixture adapter\nscripted frames"]
+    http["http adapter\nApiClient.stream()"]
+    rg["Retrieval & Generation\nR-2, R-3, A-6, A-7, A-9"]
+
+    drawer --> session
+    session --> port
+    port --> switch
+    switch -->|off| fixture
+    switch -->|on| http
+    http --> rg

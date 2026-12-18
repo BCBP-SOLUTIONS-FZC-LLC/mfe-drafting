@@ -1,5 +1,6 @@
 // Session copy of the drafting fixtures. Writes update this snapshot for the rest of the tab.
 // A reload starts from the fixtures again: there is no drafting API yet.
+import type { AiProvenance } from '../../domain/entities/generation'
 import type { ApprovalRecord, DraftingSnapshot, GenerationJob, SectionWorkspace } from '../../domain/entities/drafting'
 import type { DraftingRepository, LoadOptions } from '../../domain/repositories'
 import { alignToLatest, openCommentFeed, toSectionSummary, versionConflict } from '../../domain/rules/section'
@@ -103,8 +104,21 @@ export class FixtureDraftingRepository implements DraftingRepository {
     this.updateSection(id, (current) => ({ ...current, viewingVersion: version }))
   }
 
-  insertParagraph(id: string, text: string) {
-    this.updateSection(id, (current) => ({ ...current, paragraphs: [...current.paragraphs, text] }))
+  insertParagraph(id: string, text: string, provenance?: AiProvenance) {
+    this.updateSection(id, (current) => ({
+      ...current,
+      paragraphs: [...current.paragraphs, text],
+      ...(provenance ? { aiProvenance: provenance } : {}),
+    }))
+  }
+
+  replaceBody(id: string, text: string, provenance?: AiProvenance) {
+    const paragraphs = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
+    this.updateSection(id, (current) => ({
+      ...current,
+      paragraphs: paragraphs.length ? paragraphs : [text],
+      ...(provenance ? { aiProvenance: provenance } : {}),
+    }))
   }
 
   removeClaim(id: string, claimId: string) {
@@ -170,7 +184,11 @@ export class FixtureDraftingRepository implements DraftingRepository {
   approveOutline(id: string): GenerationJob | null {
     const job = this.currentJob(id)
     if (!job) return null
-    const next: GenerationJob = { ...job, status: 'running', quotaExhausted: false }
+    const next: GenerationJob = {
+      ...job,
+      status: 'generating',
+      outline: { state: 'approved', version: job.outline.version, sections: job.outline.sections },
+    }
     this.commit({ ...this.snapshot, jobs: this.snapshot.jobs.map((item) => (item.id === id ? next : item)) })
     return next
   }
