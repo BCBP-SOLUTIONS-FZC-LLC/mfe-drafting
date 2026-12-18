@@ -144,12 +144,13 @@
   "generation.stage": "Current Stage: {stage}",
   "generation.paused": "Generation Paused",
   "generation.quota": "Token Quota Reached",
-  "generation.quotaBody": "Generation will automatically continue when quota becomes available. Quota changes are made in Billing.",
+  "generation.quotaBody": "Generation continues automatically once more tokens are available.",
   "generation.sections": "Sections",
   "generation.sectionProgress": "Progress {value}%",
   "generation.sources": "Sources {count}",
   "generation.claims": "Claims {count} Verified",
   "generation.otherJobs": "Other jobs",
+  "generation.noOtherJobs": "There are no other jobs.",
   "generation.jobLink": "{title} ({status})",
   "generation.status.awaiting_outline": "awaiting_outline",
   "generation.status.running": "running",
@@ -212,7 +213,10 @@
   "askAi.discard": "Discard",
   "askAi.quota": "⚠ AI Credits Exhausted",
   "askAi.paused": "Generation is paused.",
-  "askAi.resume": "Automatic resume available. Quota changes are made in Billing.",
+  "quota.owner": "This month's AI allowance is used up. AI requests resume on {date}, or right away if you buy tokens or upgrade.",
+  "quota.askAdmin": "Your workspace has used this month's AI allowance. Ask your admin to add tokens, or try again on {date}.",
+  "quota.buyTokens": "Buy tokens",
+  "quota.upgrade": "Upgrade plan",
 
   "readOnly.banner": "This workspace is read-only."
 }

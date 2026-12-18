@@ -1,15 +1,15 @@
-import { Link, useOutletContext } from 'react-router-dom'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useRouteTemplate, useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../shared/constants/app'
 import { EvidenceGradeBadge, PageHeader, Panel, PrimaryButton } from '../components/drafting/ui'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
 import { useApproval, useJobs, useSectionList } from '../features/useDraftingData'
-import type { AppShellOutletContext } from '../../shared/types/appShellContext'
 
 export default function DraftingHomePage() {
   useRouteTemplate('/t/:slug/drafting')
   const t = useT(APP_ID)
-  const { search } = useOutletContext<AppShellOutletContext>()
+  const [search, setSearch] = useState('')
   const sections = useSectionList()
   const jobs = useJobs()
   const approval = useApproval('apr-tech-1')
@@ -31,6 +31,14 @@ export default function DraftingHomePage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel title={t('home.sections')}>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('header.searchDrafting')}
+            className="mb-3 w-full rounded-md border border-aura-border px-2.5 py-2 text-sm"
+            aria-label={t('header.searchDrafting')}
+          />
           {sections.data ? (
             visibleSections.length > 0 ? (
               <ul className="m-0 list-none space-y-2 p-0">

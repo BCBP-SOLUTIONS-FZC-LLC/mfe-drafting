@@ -16,7 +16,7 @@ export function LoadState({ failed, retry }: { failed: boolean; retry: () => voi
 
 export function NotFound({ children }: { children: string }) {
   return (
-    <div className="rounded-xl border border-aura-border bg-white p-8 text-center text-sm text-aura-muted">
+    <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-8 text-center text-sm text-aura-muted">
       {children}
     </div>
   )

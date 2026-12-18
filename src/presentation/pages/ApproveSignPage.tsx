@@ -44,7 +44,7 @@ export default function ApproveSignPage() {
         }
       />
 
-      <div className="rounded-xl border border-aura-border bg-white p-4 shadow-sm dark:bg-aura-surface">
+      <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
         <EvidenceGradeBadge grade={record.grade} />
       </div>
 

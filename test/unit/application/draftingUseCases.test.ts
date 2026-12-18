@@ -8,8 +8,7 @@ import { draftingSession } from '../../../src/infrastructure/fixtures/draftingRe
 import { saveAppTheme, readStoredAppTheme, readStoredThemeMode } from '../../../src/infrastructure/storage/themePreference'
 import { recordStepUpResult } from '../../../src/infrastructure/telemetry/metrics'
 import { useDependencies } from '../../../src/presentation/dependencies'
-import { useMemberAccess } from '../../../src/presentation/features/useMemberAccess'
-import { applyThemeMode, logoThemeFromAppTheme, toggleThemeMode } from '../../../src/presentation/theme/themeMode'
+import { applyThemeMode, toggleThemeMode } from '../../../src/presentation/theme/themeMode'
 import { APP_ID } from '../../../src/shared/constants/app'
 import { isAuraTheme, isThemeDark } from '../../../src/shared/ui/themes'
 import { startPlatform } from '../../fixtures/platform'
@@ -129,7 +128,6 @@ describe('runtime helpers', () => {
     applyThemeMode('dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(toggleThemeMode('dark')).toBe('light')
-    expect(logoThemeFromAppTheme('light')).toBe('light')
   })
 
   it('loads an empty catalog for a non-English locale and still falls back to English', async () => {
@@ -138,11 +136,8 @@ describe('runtime helpers', () => {
     expect(t(APP_ID, 'section.save')).toBe('Save Draft')
   })
 
-  it('refuses useDependencies outside the provider and hides member management when read-only', () => {
+  it('refuses useDependencies outside the provider', () => {
     expect(() => renderHook(() => useDependencies())).toThrow(/DependenciesProvider/)
-    const platform = startPlatform({ permissions: ['manage:members'], context: { readOnly: true } })
-    const { result } = renderHook(() => useMemberAccess(), { wrapper: platform.Wrapper })
-    expect(result.current).toEqual({ canView: true, canManage: false })
     recordStepUpResult('failure')
   })
 })

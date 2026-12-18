@@ -1,21 +1,16 @@
 import { Route, Routes } from 'react-router-dom'
 import { slugFromPath } from '@bcbp-solutions-fzc-llc/frontend-sdk/auth'
 import { tryGetConfig } from '@bcbp-solutions-fzc-llc/frontend-sdk/config'
-import AppShellLayout from '../layouts/AppShellLayout'
+import PageLayout from '../layouts/PageLayout'
 import ApproveSignPage from '../../presentation/pages/ApproveSignPage'
 import DraftingHomePage from '../../presentation/pages/DraftingHomePage'
 import GenerationDashboardPage from '../../presentation/pages/GenerationDashboardPage'
 import SectionWorkspacePage from '../../presentation/pages/SectionWorkspacePage'
 
-export type DraftingRoutesProps = {
-  userLabel?: string
-  onLogout?: () => void
-}
-
-export function DraftingRoutes({ userLabel, onLogout }: DraftingRoutesProps) {
+export function DraftingRoutes() {
   return (
     <Routes>
-      <Route element={<AppShellLayout userLabel={userLabel} onLogout={onLogout} />}>
+      <Route element={<PageLayout />}>
         <Route index element={<DraftingHomePage />} />
         <Route path="sections/:sectionId" element={<SectionWorkspacePage />} />
         <Route path="approve/:deliverableId" element={<ApproveSignPage />} />

@@ -1,15 +1,14 @@
 import { useState } from 'react'
-import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useRouteTemplate, useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../shared/constants/app'
 import { AskAiDrawer } from '../components/drafting/AskAiDrawer'
 import { DraftingDialog } from '../components/drafting/DraftingDialog'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
-import { EvidenceGradeBadge, MessageBanner, PageHeader, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
+import { AccentButton, DangerButton, EvidenceGradeBadge, InfoButton, MessageBanner, PageHeader, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
 import { useDependencies } from '../dependencies'
 import { useSection } from '../features/useDraftingData'
 import { useDraftingAccess } from '../features/useDraftingAccess'
-import type { AppShellOutletContext } from '../../shared/types/appShellContext'
 import type { SectionMode } from '../../domain/entities/drafting'
 
 const REVIEW_OPTIONS = ['approve', 'return', 'accept'] as const
@@ -19,7 +18,6 @@ export default function SectionWorkspacePage() {
   const t = useT(APP_ID)
   const { canWrite } = useDraftingAccess()
   const { useCases, telemetry } = useDependencies()
-  const { search } = useOutletContext<AppShellOutletContext>()
   const { sectionId = '' } = useParams()
   const [params] = useSearchParams()
   const mode = (params.get('mode') === 'review' ? 'review' : 'draft') as SectionMode
@@ -35,7 +33,7 @@ export default function SectionWorkspacePage() {
   if (section === null) return <NotFound>{t('section.notFound')}</NotFound>
   if (!section) return <LoadState failed={loaded.failed} retry={loaded.retry} />
 
-  const query = `${search} ${sourceQuery}`.trim().toLowerCase()
+  const query = sourceQuery.trim().toLowerCase()
   const sources = section.sources.filter((source) => {
     if (!query) return true
     return `${source.name} ${source.quote} ${source.whySelected}`.toLowerCase().includes(query)
@@ -58,7 +56,7 @@ export default function SectionWorkspacePage() {
         }
       />
 
-      <div className="rounded-xl border border-aura-border bg-white shadow-sm dark:bg-aura-surface">
+      <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <EvidenceGradeBadge grade={section.grade} />
           <label className="text-sm text-aura-muted">
@@ -97,7 +95,7 @@ export default function SectionWorkspacePage() {
       {message ? <MessageBanner tone="info">{message}</MessageBanner> : null}
 
       {mode === 'review' ? (
-        <div className="rounded-xl border border-aura-border bg-white p-4 shadow-sm dark:bg-aura-surface">
+        <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
           <EvidenceGradeBadge grade={section.grade} />
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
             <p className="m-0">{t('section.completeness', { value: section.completeness })}</p>
@@ -111,7 +109,7 @@ export default function SectionWorkspacePage() {
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
-        <aside className="rounded-xl border border-aura-border bg-white p-3 shadow-sm dark:bg-aura-surface">
+        <aside className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
           <h2 className="m-0 text-sm font-semibold">{t('section.sources')}</h2>
           <input
             type="search"
@@ -129,31 +127,31 @@ export default function SectionWorkspacePage() {
                 <div className="mt-2">
                   <EvidenceGradeBadge grade={source.confidence} />
                 </div>
-                <p className="mt-2 rounded bg-indigo-50 px-2 py-1 font-mono text-[12px] text-indigo-900">{source.quote}</p>
+                <p className="mt-2 rounded bg-indigo-50 px-2 py-1 font-mono text-[12px] text-indigo-900 dark:bg-aura-primary-soft dark:text-aura-text">{source.quote}</p>
                 <p className="mt-2 text-xs text-aura-muted">{t('section.whySelected', { reason: source.whySelected })}</p>
               </li>
             ))}
           </ul>
         </aside>
 
-        <main className="rounded-xl border border-aura-border bg-white p-4 shadow-sm dark:bg-aura-surface">
-          <article className="space-y-4 text-sm leading-6 text-aura-text" style={{ fontFamily: 'Inter, sans-serif', fontSize: 14 }}>
+        <main className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
+          <article className="flex flex-col gap-6 text-sm leading-6 text-aura-text" style={{ fontFamily: 'Inter, sans-serif', fontSize: 14 }}>
             <h3 className="m-0 text-xl font-semibold">{section.heading}</h3>
             {section.paragraphs.map((paragraph, index) => (
               <p key={paragraph} className="m-0">
                 {paragraph}{' '}
                 {index === 0 && section.sources.length > 0 ? (
-                  <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[12px] text-indigo-800">[1]</span>
+                  <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[12px] text-indigo-800 dark:bg-aura-primary-soft dark:text-aura-primary">[1]</span>
                 ) : null}
               </p>
             ))}
 
             {openClaims.map((claim) => (
-              <div key={claim.id} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-amber-950">
+              <div key={claim.id} data-evidence-gap className="rounded-lg border border-aura-border bg-aura-primary-soft px-3 py-3 text-aura-text">
                 <p className="m-0 font-medium">{claim.text}</p>
                 <p className="mt-2 m-0 text-xs">{t('section.noEvidence')}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <SecondaryButton
+                  <AccentButton
                     disabled={!canWrite}
                     onClick={() => {
                       useCases.changeSection.insertParagraph(section.id, t('section.citationParagraph', { claim: claim.text }))
@@ -162,8 +160,8 @@ export default function SectionWorkspacePage() {
                     }}
                   >
                     {t('section.addCitation')}
-                  </SecondaryButton>
-                  <SecondaryButton
+                  </AccentButton>
+                  <DangerButton
                     disabled={!canWrite}
                     onClick={() => {
                       useCases.changeSection.removeClaim(section.id, claim.id)
@@ -172,8 +170,8 @@ export default function SectionWorkspacePage() {
                     }}
                   >
                     {t('section.removeStatement')}
-                  </SecondaryButton>
-                  <SecondaryButton
+                  </DangerButton>
+                  <InfoButton
                     disabled={!canWrite}
                     onClick={() => {
                       useCases.changeSection.acceptClaim(section.id, claim.id)
@@ -182,19 +180,19 @@ export default function SectionWorkspacePage() {
                     }}
                   >
                     {t('section.acceptRisk')}
-                  </SecondaryButton>
+                  </InfoButton>
                 </div>
               </div>
             ))}
 
             {gaps.map((gap) => (
-              <div key={gap.id} className="rounded-lg border border-dashed border-red-400 bg-red-50/60 px-3 py-3 text-red-900">
+              <div key={gap.id} data-evidence-gap className="rounded-lg border border-dashed border-aura-border bg-aura-primary-soft px-3 py-3 text-aura-text">
                 <p className="m-0 text-xs font-semibold uppercase tracking-wide">{t('section.missing')}</p>
                 <p className="mt-1 m-0 font-medium">{gap.title}</p>
                 <p className="mt-1 m-0 text-xs">{gap.requirement}</p>
                 {gap.disposition === 'requested' ? <p className="mt-2 m-0 text-xs">{t('section.requested')}</p> : null}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <SecondaryButton
+                  <InfoButton
                     disabled={!canWrite || gap.disposition === 'requested'}
                     onClick={() => {
                       useCases.changeSection.requestGap(section.id, gap.id)
@@ -203,8 +201,8 @@ export default function SectionWorkspacePage() {
                     }}
                   >
                     {t('section.request')}
-                  </SecondaryButton>
-                  <SecondaryButton
+                  </InfoButton>
+                  <DangerButton
                     disabled={!canWrite}
                     onClick={() => {
                       useCases.changeSection.ignoreGap(section.id, gap.id)
@@ -213,7 +211,7 @@ export default function SectionWorkspacePage() {
                     }}
                   >
                     {t('section.ignore')}
-                  </SecondaryButton>
+                  </DangerButton>
                 </div>
               </div>
             ))}
@@ -237,10 +235,10 @@ export default function SectionWorkspacePage() {
               >
                 {t('section.save')}
               </PrimaryButton>
-              <SecondaryButton data-ask-ai-trigger disabled={!canWrite} onClick={() => setAskAiOpen(true)}>
+              <AccentButton data-ask-ai-trigger disabled={!canWrite} onClick={() => setAskAiOpen(true)}>
                 {t('section.askAi')}
-              </SecondaryButton>
-              <SecondaryButton
+              </AccentButton>
+              <InfoButton
                 disabled={!canWrite}
                 onClick={() => {
                   useCases.changeSection.insertParagraph(section.id, t('section.regenerateParagraph'))
@@ -249,7 +247,7 @@ export default function SectionWorkspacePage() {
                 }}
               >
                 {t('section.regenerate')}
-              </SecondaryButton>
+              </InfoButton>
               <PrimaryButton
                 disabled={!canWrite}
                 onClick={() => {
@@ -306,12 +304,12 @@ export default function SectionWorkspacePage() {
           )}
         </main>
 
-        <aside className="rounded-xl border border-aura-border bg-white p-3 shadow-sm dark:bg-aura-surface">
-          <h2 className="m-0 text-sm font-semibold text-purple-700">{t('section.openComments', { count: openComments.length })}</h2>
+        <aside className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
+          <h2 className="m-0 text-sm font-semibold text-aura-text">{t('section.openComments', { count: openComments.length })}</h2>
           <ul className="mt-3 m-0 list-none space-y-3 p-0">
             {openComments.map((comment) => (
-              <li key={comment.id} className="rounded-lg border border-purple-200 bg-purple-50/50 p-3">
-                <p className="m-0 text-sm font-semibold text-purple-900">{comment.author}</p>
+              <li key={comment.id} data-evidence-gap className="rounded-lg border border-aura-border bg-aura-primary-soft p-3">
+                <p className="m-0 text-sm font-semibold text-aura-text">{comment.author}</p>
                 <p className="mt-1 m-0 text-[13px] text-aura-text">{comment.body}</p>
                 <div className="mt-2 flex gap-2">
                   <SecondaryButton

@@ -3,6 +3,7 @@ import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../../shared/constants/app'
 import { useDismiss } from '../../../shared/hooks/useDismiss'
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
+import { QuotaNotice } from './QuotaNotice'
 import { EvidenceGradeBadge, PrimaryButton, SecondaryButton } from './ui'
 
 const ACTIONS = ['draft', 'improve', 'question', 'extract'] as const
@@ -85,7 +86,7 @@ export function AskAiDrawer({ open, canWrite = true, onClose, onInsert }: Props)
       />
       <aside
         ref={panelRef}
-        className="fixed inset-y-0 end-0 z-50 flex w-[min(100%,24rem)] flex-col border-s border-cyan-200 bg-white shadow-xl dark:bg-aura-surface"
+        className="fixed inset-y-0 end-0 z-50 flex w-[min(100%,24rem)] flex-col border-s border-cyan-200 bg-white shadow-xl dark:border-aura-border dark:bg-aura-surface"
         role="dialog"
         aria-modal="true"
         aria-labelledby="ask-ai-title"
@@ -145,7 +146,7 @@ export function AskAiDrawer({ open, canWrite = true, onClose, onInsert }: Props)
               <p className="m-0 font-medium text-cyan-700">{t('askAi.generating')}</p>
               <p className="m-0 whitespace-pre-wrap leading-6">{streamText}</p>
               {streamText ? (
-                <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 font-mono text-[12px] text-indigo-900">
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 font-mono text-[12px] text-indigo-900 dark:border-aura-border dark:bg-aura-primary-soft dark:text-aura-text">
                   {t('askAi.citation')}
                   <br />
                   {t('askAi.citationSource')}
@@ -190,9 +191,9 @@ export function AskAiDrawer({ open, canWrite = true, onClose, onInsert }: Props)
 
           {phase === 'quota' ? (
             <div className="space-y-3 text-sm">
-              <p className="m-0 font-semibold text-amber-800">{t('askAi.quota')}</p>
+              <p className="m-0 font-semibold text-amber-800 dark:text-aura-accent-amber">{t('askAi.quota')}</p>
               <p className="m-0 text-aura-muted">{t('askAi.paused')}</p>
-              <p className="m-0 text-aura-muted">{t('askAi.resume')}</p>
+              <QuotaNotice />
             </div>
           ) : null}
         </div>

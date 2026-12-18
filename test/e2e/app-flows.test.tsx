@@ -1,20 +1,20 @@
+import { registerNavigator } from '@bcbp-solutions-fzc-llc/frontend-sdk/nav'
 import { initializeAuth, type IdentityProvider, type SessionState } from '@bcbp-solutions-fzc-llc/frontend-sdk/auth'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../../src/app/App'
-import type { DraftingAppProps } from '../../src/app/App'
 import { createDependencies } from '../../src/app/providers/dependencies'
 import { FixtureDraftingRepository, draftingSession } from '../../src/infrastructure/fixtures/draftingRepository'
 import { DependenciesProvider } from '../../src/presentation/dependencies'
 import type { GenerationJob } from '../../src/domain/entities/drafting'
 import { startPlatform } from '../fixtures/platform'
 
-function renderEmbedded(path: string, props: DraftingAppProps = {}) {
+function renderEmbedded(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/drafting/*" element={<App {...props} />} />
+        <Route path="/drafting/*" element={<App />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -29,15 +29,10 @@ describe('drafting app flows', () => {
   it(
     'shows overview, opens section workspace draft, and Ask AI',
     async () => {
-      const onLogout = vi.fn()
-      renderEmbedded('/drafting', {
-        userLabel: 'draft.admin@bcbp.example',
-        onLogout,
-      })
+      renderEmbedded('/drafting')
 
-      expect(screen.getByRole('button', { name: /Drafting/i })).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: /Drafting\s+Overview/ })).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('link', { name: /Section workspace/i }))
+      fireEvent.click(screen.getByRole('link', { name: /Methodology/ }))
       expect(
         await screen.findByRole('heading', { name: /Drafting\s+Section workspace/ }),
       ).toBeInTheDocument()
@@ -51,9 +46,6 @@ describe('drafting app flows', () => {
       expect(screen.getByRole('heading', { name: 'Version Conflict' })).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Discard Mine' }))
       expect(screen.getByText(/Local draft discarded/)).toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
-      expect(onLogout).toHaveBeenCalled()
     },
     15_000,
   )
@@ -86,6 +78,24 @@ describe('drafting app flows', () => {
     fireEvent.click(screen.getByRole('link', { name: /Commercial Schedule Generation/ }))
     expect(await screen.findByText('Generation Paused')).toBeInTheDocument()
     expect(screen.getByText('Token Quota Reached')).toBeInTheDocument()
+  })
+
+  it('tells a member to ask an admin when the AI allowance is used up, with the reset date', async () => {
+    renderEmbedded('/drafting/generate/gen-quota')
+    expect(await screen.findByText('Token Quota Reached')).toBeInTheDocument()
+    expect(screen.getByText(/Ask your admin to add tokens, or try again on/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Buy tokens' })).not.toBeInTheDocument()
+  })
+
+  it('sends an owner or admin to Billing from the quota notice', async () => {
+    startPlatform({ permissions: ['read:tender', 'manage:subscription'], workspace: { realm: 'tenant-acme', trial: false, slug: 'acme' } })
+    const navigator = vi.fn()
+    registerNavigator(navigator)
+    renderEmbedded('/drafting/generate/gen-quota')
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy tokens' }))
+    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing/add-ons', undefined)
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade plan' }))
+    expect(navigator).toHaveBeenLastCalledWith('billing', '/t/acme/billing', undefined)
   })
 
   it('edits a section, then merges a version conflict', async () => {
@@ -151,60 +161,13 @@ describe('drafting app flows', () => {
     expect(screen.getAllByText('AI draft inserted into section.').length).toBeGreaterThan(0)
   }, 15_000)
 
-  it('filters the overview, opens a notification, and uses the shell menus', async () => {
-    renderEmbedded('/drafting', { userLabel: 'Ada Lovelace' })
+  it('filters the overview', async () => {
+    renderEmbedded('/drafting')
     expect(await screen.findByRole('heading', { name: /Drafting\s+Overview/ })).toBeInTheDocument()
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search sections…' }), { target: { value: 'zzzz' } })
     expect(screen.getByText('No sections match that search.')).toBeInTheDocument()
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search sections…' }), { target: { value: '' } })
-
-    fireEvent.click(screen.getByRole('button', { name: /unread notifications/ }))
-    const note = screen.getByRole('menuitem', { name: /Sarah J\./ })
-    fireEvent.mouseDown(note)
-    fireEvent.mouseDown(screen.getByRole('button', { name: /unread notifications/ }))
-    expect(note).toBeInTheDocument()
-    fireEvent.mouseDown(document.body)
-    expect(screen.queryByRole('menuitem', { name: /Sarah J\./ })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /unread notifications/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /Sarah J\./ }))
-    expect(await screen.findByRole('heading', { name: 'Our implementation approach' })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Show sidebar' }))
-    fireEvent.click(screen.getByRole('button', { name: /Ada Lovelace/ }))
-    fireEvent.keyDown(document, { key: 'ArrowUp' })
-    fireEvent.click(screen.getByRole('menuitem', { name: /Theme mode/ }))
-    expect(document.documentElement.dataset.theme).toBe('dark')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Choose theme' }))
-    fireEvent.keyDown(document, { key: 'ArrowDown' })
-    fireEvent.keyDown(document, { key: 'End' })
-    fireEvent.keyDown(document, { key: 'Home' })
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark mode' }))
-    expect(document.documentElement.dataset.theme).toBe('dark')
-    fireEvent.click(screen.getByRole('button', { name: 'Choose theme' }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cupcake' }))
-    expect(document.documentElement.dataset.theme).toBe('cupcake')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tenders' }))
-    fireEvent.click(screen.getByRole('button', { name: 'All tenders' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Intake inbox' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }))
-    fireEvent.click(screen.getByRole('button', { name: 'User management' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Drafting' }))
-  }, 15_000)
-
-  it('shows an empty notification list once every comment is resolved', async () => {
-    const session = draftingSession()
-    for (const summary of session.currentSections()) {
-      const section = session.currentSection(summary.id)
-      for (const comment of section?.comments ?? []) {
-        if (comment.status === 'open') session.resolveComment(summary.id, comment.id)
-      }
-    }
-    renderEmbedded('/drafting')
-    fireEvent.click(await screen.findByRole('button', { name: /unread notifications|Notifications/ }))
-    expect(screen.getByText('No open comments.')).toBeInTheDocument()
+    expect(screen.queryByText('No sections match that search.')).not.toBeInTheDocument()
   })
 
   it('cancels the local MFA dialog', async () => {
