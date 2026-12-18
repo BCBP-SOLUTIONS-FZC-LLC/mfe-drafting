@@ -6,6 +6,10 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ## [Unreleased]
 
+### Fixed
+
+- Image: `apk upgrade` on the pinned nginx base so the Trivy gate passes (pcre2, busybox, libtiff, zlib had fixes the base lacked).
+
 ### Added
 
 - CI and release pipeline, modelled on `mfe-operator`: `ci.yml`, `validate-test`, `validate-quality`, `validate-dependencies` (OWASP), `changelog-check`, `release.yml`, the scripts they call, CODEOWNERS, Dependabot, issue and PR templates, `.trivyignore`, `.gitattributes`.
