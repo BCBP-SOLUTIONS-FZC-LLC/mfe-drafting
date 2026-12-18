@@ -168,7 +168,7 @@ docker run --rm -p 18084:8080 mfe-drafting:dev
 
 `GET http://127.0.0.1:18084/healthz` returns `ok`. Map host port **18084** when something else already uses 8080.
 
-Bases are digest-pinned in the Dockerfile (`node:22-bookworm`, `nginxinc/nginx-unprivileged`). The process runs as uid **101**. `dist/` is build output: it is git-ignored.
+Bases are digest-pinned in the Dockerfile (`node:25-bookworm`, `nginxinc/nginx-unprivileged`). The process runs as uid **101**. `dist/` is build output: it is git-ignored.
 
 Published name (when CI is wired): `ghcr.io/bcbp-solutions-fzc-llc/mfe-drafting`. A Git tag `v0.1.0` becomes the image tag `0.1.0` (no `v`). See [VERSIONING.md](VERSIONING.md).
 
