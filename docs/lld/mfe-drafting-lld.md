@@ -82,15 +82,15 @@ src/
 │   ├── configuration/           i18n.ts, locales/en.json
 │   └── styles/index.css         Tailwind entry only; tokens and components come from the shell's CSS
 ├── presentation/
-│   ├── pages/                   DraftingHomePage, SectionWorkspacePage, ApproveSignPage, GenerationDashboardPage
-│   ├── components/drafting/     AskAiDrawer, QuotaNotice, DraftingDialog, LoadState, ui.tsx
+│   ├── pages/                   DraftingHomePage, SectionWorkspacePage, ApproveSignPage, GenerationDashboardPage, SourcesPage
+│   ├── components/drafting/     AskAiDrawer, SourcePanel, Sources (SourceCard, SourceList), QuotaNotice, DraftingDialog, LoadState, ui.tsx
 │   ├── features/                useDraftingData, useLoadable, useDraftingAccess, useGenerationSession
 │   ├── theme/themeMode.ts       showAppTheme (standalone)
 │   └── dependencies.tsx         the injected contracts and useDependencies()
 ├── application/
 │   ├── use-cases/drafting.ts    query and command use cases
 │   ├── use-cases/generation.ts  GenerationSession (the stream state machine)
-│   └── ports/                   generationStream, artefactContent, telemetry
+│   └── ports/                   generationStream, artefactContent, retrievalSets, telemetry
 ├── domain/
 │   ├── entities/drafting.ts     sections, approvals, runs and the vocabularies
 │   ├── entities/generation.ts   the AI contract: tier, frames, verdict, requests
@@ -98,6 +98,7 @@ src/
 │   └── repositories/index.ts    DraftingRepository
 ├── infrastructure/
 │   ├── api/generationStream.http.ts   the real AI adapter and the A-9 reader
+│   ├── api/retrievalSets.http.ts      the R-5 reader
 │   ├── fixtures/                snapshot.ts, draftingRepository.ts, generationStream.ts
 │   ├── telemetry/metrics.ts     the only meter
 │   ├── storage/themePreference.ts, configuration/standalone.ts, auth/signIn.ts
@@ -135,6 +136,7 @@ The remote's routes are relative to `/drafting/*`; the workspace basename `/t/<s
 | C9 | `/drafting/sections/:sectionId?mode=draft\|review` | `/t/:slug/drafting/sections/:sectionId` |
 | C10 | `/drafting/approve/:deliverableId` | `/t/:slug/drafting/approve/:deliverableId` |
 | C11 | `/drafting/generate/:jobId` | `/t/:slug/drafting/generate/:jobId` |
+| C9b | `/drafting/sources/:retrievalSetId?chunk=` | `/t/:slug/drafting/sources/:retrievalSetId` |
 
 web-shell's Drafting sub-menu links to `sections/sec-methodology?mode=draft`, `generate/gen-tech-1` and `approve/…`. Those fixture ids and routes are part of the contract.
 
@@ -235,7 +237,21 @@ Regenerate (A-6) is offered only when the section carries `aiProvenance` with a 
 
 A run in `awaiting_outline_approval` shows the outline version, the expiry date with days left, and the ordered section types. Approve moves the fixture run to `generating` and its outline to `approved`. The real route (W-3) needs `outline_version`; it is not sent yet.
 
-### 7.7 Approve & sign (C10)
+### 7.7 Sources: markers, claims and C9b
+
+| Where | Behaviour |
+|---|---|
+| Phase 1 (before the verdict) | `[c-NN]` markers are plain text (GEN-1) |
+| Verdict **with** `citationMap` | Each `[c-NN]` in the text is a button. A click maps it to a chunk id, reads the set with R-5 (`verdict.retrievalSetId`, once per session) and opens a `SourceCard` in a panel. A marker missing from the map, a chunk missing from the set, or a set without an id shows "This source is not available"; a `purged` chunk shows "Source deleted since" |
+| Verdict **without** `citationMap` | Markers stay plain text |
+| Verified claims | A `supported` or `miscited` claim has "View sources" (the `corrected_chunk_ids` with a "Citation corrected" tag for a `miscited` claim that has them, otherwise the cited ones). An `unsupported` claim has none; a `gap` claim says "Not found in the sources". Works without `citationMap` |
+| "See all sources" | Opens C9b at `/drafting/sources/:retrievalSetId?chunk=<id>` |
+| C9b | `SourcesPage` reads R-5 afresh on open: the verdict line, the quality notice (`values_provisional` or degradation markers), the clamped notice, ranked `SourceCard`s filtered by document role and by collection weighting, the purge notice, a details list. `?chunk=` highlights and scrolls to a row. States: loading, `404` "This source list has expired", `503 SCOPE_STORE_UNAVAILABLE` "We can't check your access right now" (never "no access"), any other failure "Sources can't be loaded right now", empty "Nothing was found in the sources" |
+| "Open in documents" | `navigate('tenders', '/t/<slug>/tenders/<tenderId>/documents?doc=<documentId>&version=<n>')` when the set names a tender. The query is a proposal for mfe-tender's C4 |
+
+`SourceCard` and `SourceList` fetch nothing, so C18 and C9 can reuse them. Excerpts are rendered as text. R-5's `heading_path` is one string, and a chunk carries a collection id and weight but no collection type, so the collection filter is "weighted lower" (weight below 1) rather than by type.
+
+### 7.8 Approve & sign (C10)
 
 The evidence tier shows first. Sign needs step-up (`useStepUp`); a content change after the record was prepared invalidates it. All values are fixtures.
 
@@ -250,6 +266,7 @@ The evidence tier shows first. Sign needs step-up (`useStepUp`); a content chang
 | `POST /v1/artefacts/:id/sections/:ref/regenerate` (A-6) | `regenerateSection` | `base_version_id`, `instruction?` |
 | `POST /v1/artefacts/:id/sections/:ref/fact-conflict-resolution` (A-7) | `resolveFactConflict` | `conflict_id`, `resolution` |
 | `GET /v1/artefacts/:id/sections/:ref/versions/:version/content` (A-9) | `ArtefactContent.read` | none |
+| `GET /v1/retrieval-sets/:id` (R-5) | `RetrievalSets.get` (through `RetrievalSetCache`) | none |
 
 Route templates start at `/v1/…`; the client's base URL is `/api`. The request goes out through `ApiClient.stream()` with `idleTimeoutMs` 45 s (three missed 15 s heartbeats), `firstByteTimeoutMs` 45 s on R-3 and A-6 (R&G's stream deadline is 40 s, above the SDK's 35 s default) and the SDK default on R-2 (deadline 12 s), and no total deadline. The 45 s is from local figures; revisit with R&G's staging ones (OQ-34). `Idempotency-Key` is sent for R-2 and R-3 only.
 
@@ -333,7 +350,7 @@ Vitest 5, happy-dom, Testing Library. Tests live in `test/`. Use `startPlatform(
 | `test/unit/infrastructure` | The http adapter (frames, snake_case, A-9, A-7, malformed frames), the fixture adapter and the flag switch, standalone config |
 | `test/unit/app` | The composition root and `useGenerationSession` |
 | `test/unit/metrics` | The standard, the inventory doc, the recorded points |
-| `test/e2e` | Overview, C9, Ask AI (every scripted case, validation, the requests sent, Insert / Replace / Regenerate, a11y status), C10, C11 (every run status, section state and failure reason), access |
+| `test/e2e` | Overview, C9, Ask AI (every scripted case, validation, the requests sent, Insert / Replace / Regenerate, a11y status), clickable markers and claim sources, C9b, C10, C11 (every run status, section state and failure reason), access |
 
 The gate is **95%** statements, branches, functions and lines (`.github/scripts/coverage-gate.mjs`). Current: statements 98.9%, branches 97.1%.
 
@@ -353,8 +370,8 @@ No tokens are read or stored. The SDK sends the token only to the page's own ori
 | 2 | Confirm the assumed contracts | A-9 response shape (`{content}`), the A-7 path, fact-conflict `choices` as strings, `missed_items` as strings, the `completeness` and `groundedness` field names, the scope chip → `collection_types` map |
 | 4 | Tender persistence of Insert / Replace | Tender's draft write carrying `artefact_id` and `artefact_version_id` (LLM-UX-4); today it updates the session fixture |
 | 5 | Replayed answers | A-4 for an R-2 replay (its synthetic section id). R-3 and A-6 replays read A-9 once R&G deploys `section_version_no` (LLM-FE-Q8; mapped and tested here) |
-| 6 | "Compare with previous" and the sources page (C9b) | Their screens; show "Compare" only with `priorSectionVersionId` (A-6). The drawer shows the retrieval set id as text |
-| 7 | Citation markers as links | `citationMap` is mapped (LLM-FE-Q2) but markers stay inert: an R-5 client and a source card are needed to open a source. Without a map the verified list is by claim ordinal |
+| 6 | "Compare with previous" (C9c) | Its screen; show "Compare" only with `priorSectionVersionId` (A-6). C9b (sources) is built |
+| 7 | ~~Citation markers as links~~ | Closed: after the verdict a marker opens its R-5 chunk when R&G sends `citation_map` (inert without it); verified claims open their (corrected) chunks either way. Waiting on R&G to deploy R-5 and the map |
 | 8 | Disclaimer text | LLM-FE-Q9: Tender resolves `disclaimerRef`; only the ref is shown |
 | 9 | Outline editor, Cancel, Resume (W-3 to W-7) | The API; the outline version is not sent on approve |
 | 10 | Domain Profile labels for section types | Tender; types are shown as plain words |

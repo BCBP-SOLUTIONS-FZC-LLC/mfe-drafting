@@ -16,21 +16,22 @@ mfe-drafting/
 │   │   ├── configuration/         i18n.ts, locales/en.json
 │   │   └── styles/index.css       Tailwind entry only; tokens and components come from the shell's CSS
 │   ├── presentation/
-│   │   ├── pages/                 DraftingHomePage, SectionWorkspacePage, ApproveSignPage, GenerationDashboardPage
-│   │   ├── components/drafting/   AskAiDrawer, QuotaNotice, DraftingDialog, LoadState, ui.tsx (EvidenceTierBadge, buttons, panels)
+│   │   ├── pages/                 DraftingHomePage, SectionWorkspacePage, ApproveSignPage, GenerationDashboardPage, SourcesPage
+│   │   ├── components/drafting/   AskAiDrawer, SourcePanel, Sources (SourceCard, SourceList), QuotaNotice, DraftingDialog, LoadState, ui.tsx (EvidenceTierBadge, buttons, panels)
 │   │   ├── features/              useDraftingData, useLoadable, useDraftingAccess, useGenerationSession
 │   │   ├── theme/themeMode.ts     showAppTheme (standalone)
 │   │   └── dependencies.tsx       injected contracts, useDependencies()
 │   ├── application/
-│   │   ├── use-cases/             drafting.ts (queries, commands), generation.ts (GenerationSession)
-│   │   └── ports/                 generationStream.ts, artefactContent.ts, telemetry.ts
+│   │   ├── use-cases/             drafting.ts (queries, commands), generation.ts (GenerationSession), retrievalSets.ts (RetrievalSetCache)
+│   │   └── ports/                 generationStream.ts, artefactContent.ts, retrievalSets.ts, telemetry.ts
 │   ├── domain/
-│   │   ├── entities/              drafting.ts (sections, approvals, runs, vocabularies), generation.ts (the AI contract)
+│   │   ├── entities/              drafting.ts (sections, approvals, runs, vocabularies), generation.ts (the AI contract), sources.ts (a retrieval set)
 │   │   ├── rules/section.ts       version conflict, comment feed
 │   │   └── repositories/index.ts  DraftingRepository
 │   ├── infrastructure/
 │   │   ├── api/generationStream.http.ts   real AI adapter + A-9 reader (snakeize / camelize)
-│   │   ├── fixtures/              snapshot.ts, draftingRepository.ts, generationStream.ts (scripted cases, flag switch)
+│   │   ├── api/retrievalSets.http.ts      R-5 reader (refuses a wrong shape)
+│   │   ├── fixtures/              snapshot.ts, draftingRepository.ts, generationStream.ts (scripted cases, flag switch), retrievalSets.ts (R-5 sets)
 │   │   ├── telemetry/metrics.ts   the only meter
 │   │   └── storage/, configuration/standalone.ts, auth/signIn.ts
 │   └── shared/                    constants/app.ts (APP_ID), hooks/ (useDismiss, useFocusTrap), ui/themes.ts

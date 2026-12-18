@@ -1,5 +1,5 @@
 /** What application and presentation report. Infrastructure implements it with the platform SDK. */
-export const SCREENS = ['info', 'sections', 'section', 'generation', 'approval'] as const
+export const SCREENS = ['info', 'sections', 'section', 'generation', 'approval', 'sources'] as const
 export type DraftingScreen = (typeof SCREENS)[number]
 export type LoadTrigger = 'initial' | 'refresh'
 export type LoadOutcome = 'success' | 'error'
