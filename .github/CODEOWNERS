@@ -1,0 +1,10 @@
+# Default: every file requires review from the mfe-drafting team.
+* @BCBP-SOLUTIONS-FZC-LLC/mfe-drafting
+
+# Workflow and release automation changes require explicit sign-off.
+.github/workflows/ @BCBP-SOLUTIONS-FZC-LLC/mfe-drafting
+.github/dependabot.yml @BCBP-SOLUTIONS-FZC-LLC/mfe-drafting
+
+# Image and static-host config.
+Dockerfile @BCBP-SOLUTIONS-FZC-LLC/mfe-drafting
+nginx/ @BCBP-SOLUTIONS-FZC-LLC/mfe-drafting

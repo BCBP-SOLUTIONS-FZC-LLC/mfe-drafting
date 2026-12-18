@@ -6,15 +6,15 @@ Assessment against the Frontend Architecture Constitution v1.0. The refactor in 
 
 Drafting is one bounded context (`drafting`) inside the portal domain. It owns its pages, use cases, section rules, repository contract, and session state. It does not import tender, contract, or IAM business rules. Authentication, navigation between remotes, and runtime configuration stay with the shell and the platform SDK.
 
-The remote builds once with Rsbuild and reads `/config/runtime.json` at startup. Module Federation exposes `./App` from `src/app/App.tsx`. The shell still mounts that module. Props stay `userLabel?` and `onLogout?`.
+The remote builds once with Rsbuild and reads `/config/runtime.json` at startup. Module Federation exposes `./App` from `src/app/App.tsx`. The shell mounts that module and draws the frame; `./App` takes no props.
 
 | Layer | Where it lives now | What it does |
 |---|---|---|
-| Bootstrap | `src/app` | Standalone start, routes, layout, dependency composition, i18n registration |
+| Bootstrap | `src/app` | Standalone start, routes, the page outlet, dependency composition (including the AI adapter switch), i18n registration |
 | Presentation | `src/presentation` | Pages, chrome, dialogs, theme on the document, data hooks |
-| Application | `src/application` | Query and command use cases, telemetry port |
-| Domain | `src/domain` | Section entities, version and comment rules, `DraftingRepository` |
-| Infrastructure | `src/infrastructure` | Fixture repository, metrics, theme storage, runtime config, sign-in redirect |
+| Application | `src/application` | Query and command use cases, the AI stream state machine, ports (`GenerationStream`, `ArtefactContent`, telemetry) |
+| Domain | `src/domain` | Section, run and AI-contract entities, version and comment rules, `DraftingRepository` |
+| Infrastructure | `src/infrastructure` | Fixture repository and scripted AI streams, the real AI adapter, metrics, theme storage, runtime config, sign-in redirect |
 | Shared | `src/shared` | Hooks, constants, theme ids, outlet context type |
 
 ## 2. Violations found, and what changed
@@ -31,12 +31,14 @@ Remaining gaps, recorded in the ADRs:
 
 - Server state, client state, i18n, auth, and metrics go through `@bcbp-solutions-fzc-llc/frontend-sdk` 1.0.0-alpha.12. This remote does not add TanStack Query, Zustand, or i18next beside the SDK.
 - Tests stay in `test/`, not `src/tests`.
-- There is no drafting HTTP API. The fixture repository is the session store. A reload restores the fixtures.
+- There is no drafting HTTP API. The fixture repository is the session store. A reload restores the fixtures. The AI streams have a real adapter behind the flag `drafting.ai.live` (ADR 0007); Tender's Section ids stay fixtures.
 - `platform-design-system` is not published to this repo. Buttons, dialogs, and panels stay local.
 - Screen copy is in the English catalog. Fixture bodies stay domain data. A second locale is not loaded yet; `t()` falls back to English.
-- Playwright is not in this repo. Critical journeys are covered by Vitest and React Testing Library in `test/e2e`.
-- The CI workflow runs lint, `tsc --noEmit`, and `npm run test:ci`, which enforces the 95% coverage gate. It does not publish an image.
-- Production shell manifest is still empty. Local shell config points at `http://localhost:5004/remoteEntry.js`.
+- Playwright is not in this repo. Critical journeys are covered by Vitest and React Testing Library in `test/e2e`, including every scripted AI case.
+- There is no `arch-lint` (dependency-cruiser) yet, unlike `mfe-dashboard`: the layer rule is held by review.
+- CI is the `mfe-operator` pipeline (test with the 95% gate, quality, OWASP, image, Trivy, smoke, publish, release; see `docs/pipeline`). It has no Playwright job, `arch-lint` or bundle budget yet, and has not run on GitHub (billing).
+- web-shell `0.7.0` lists the drafting remote and links its sub-menu. A remote built on SDK alpha.12 loads only after that shell is deployed.
+- Writes need `use:ai-drafting` with a temporary `update:tender` fallback (ADR 0008).
 
 ## 3. Target architecture
 
@@ -66,7 +68,7 @@ Presentation does not import fetch, axios, Keycloak, or browser storage. Domain 
 | From | To |
 |---|---|
 | `src/App.tsx` | `src/app/App.tsx` plus `src/app/routes/DraftingRoutes.tsx` |
-| `src/layouts/AppShellLayout.tsx` | `src/app/layouts/AppShellLayout.tsx` |
+| `src/layouts/AppShellLayout.tsx` | `src/app/layouts/PageLayout.tsx` (the shell now draws the frame, so the remote keeps only the page outlet) |
 | `src/pages/*` | `src/presentation/pages/*` |
 | `src/components/*` | `src/presentation/components/*` |
 | `src/theme/*` | `src/presentation/theme/*` and `src/shared/ui/themes.ts` |
@@ -93,7 +95,9 @@ Presentation does not import fetch, axios, Keycloak, or browser storage. Domain 
 3. When `platform-design-system` is published: replace local button, dialog, and panel primitives. Keep drafting-specific layout.
 4. Done: screen copy is in `src/app/configuration/locales/en.json` and pages call `useT`. Fixture bodies (section headings, comments, source quotes, job titles) stay domain data. The English catalog values match the sentences the screen tests assert.
 5. Add Playwright for login (shell), create/save section, outline approval, and approve-and-sign once the shell and API are available in CI.
-6. Domain rules are at 100% line, branch, and function coverage. Application use cases are covered by `test/unit/application/draftingUseCases.test.ts`. Screen journeys cover the layout and page actions, including not-found pages, a save the session cannot apply, a workspace slug in the URL, and view-only access. The suite is 9 files and 62 tests. Coverage is statements 99.35% (765/770), branches 95.3% (426/447), functions 99.39% (331/333), and lines 100% (684/684). CI runs the 95% gate. What remains are branches the live session never takes: a missing runtime object, the production fallback environment, and an Ask AI chunk past the end of the stream.
+6. Coverage: the suite is 15 files and 180 tests; statements 98.9%, branches 97.1%, functions 98.7%, lines 99.5%. CI runs the 95% gate. Domain rules, the stream state machine and both AI adapters have their own tests; the screens are covered by journeys in `test/e2e`.
+7. Done: the AI streams behind a port (ADR 0007) and the entity re-shape (ADR 0009).
+8. Next: wire the real adapter in an environment (needs R&G deployed and Tender's Section reads), remove the `update:tender` fallback when the shell grants `use:ai-drafting`, and add the image, scan and release workflows.
 
 ## 7. Decisions
 
@@ -102,10 +106,13 @@ ADRs:
 - [0001 — Platform SDK is the approved client stack](adr/0001-platform-sdk-is-the-client-stack.md)
 - [0002 — Tests stay in `test/`](adr/0002-tests-stay-outside-src.md)
 - [0003 — Fixture repository until a drafting API exists](adr/0003-fixture-repository.md)
-- [0004 — Writes use the existing `update:tender` grant](adr/0004-update-tender-grant.md)
+- [0004 — Writes use the existing `update:tender` grant](adr/0004-update-tender-grant.md) (superseded by 0008)
 - [0005 — Local UI primitives until the design system is published](adr/0005-local-ui-primitives.md)
 - [0006 — CI runs lint, typecheck, and Vitest](adr/0006-ci-scope.md)
+- [0007 — AI streams behind a port, fixture by default, real adapter by flag](adr/0007-ai-streams-behind-a-port.md)
+- [0008 — Writes need `use:ai-drafting`, with `update:tender` as a temporary fallback](adr/0008-use-ai-drafting-access.md) (supersedes 0004)
+- [0009 — Entities follow the Retrieval & Generation contract](adr/0009-entities-follow-the-rg-contract.md)
 
 ## Behaviour preserved
 
-Routes, workspace basename, standalone redirect, shell props, step-up, `update:tender` write gating, version conflict, distinct section fixtures, unknown-id not-found states, and the Tier 3 metric names are unchanged. The exposed module is still `./App`.
+Routes, workspace basename, standalone redirect, step-up, version conflict, distinct section fixtures, unknown-id not-found states, and the existing Tier 3 metric names are unchanged. Since this assessment: the shell draws the frame, so `./App` takes no props and no `userLabel` / `onLogout`; write gating moved to `use:ai-drafting`; `portal_drafting_generations_total` was added. The exposed module is still `./App`.

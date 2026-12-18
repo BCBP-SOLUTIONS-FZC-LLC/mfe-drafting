@@ -1,0 +1,20 @@
+stateDiagram-v2
+    [*] --> idle
+    idle --> connecting: start (new key)
+    connecting --> failed_before_start: problem before first byte
+    connecting --> blocking: stream open
+    blocking --> phase1: draft frame
+    blocking --> verified: verdict (no text)
+    phase1 --> phase1: draft frame
+    phase1 --> verified: verdict
+    phase1 --> refused: verdict with refusal
+    phase1 --> unverified: error frame, drop or Stop
+    blocking --> refused: verdict with refusal
+    unverified --> connecting: replay (same key) or retry (new key)
+    verified --> connecting: fact conflict resolved, regenerate
+    failed_before_start --> connecting: retry
+    refused --> connecting: retry
+    verified --> idle: close
+    refused --> idle: close
+    unverified --> idle: close
+    failed_before_start --> idle: close

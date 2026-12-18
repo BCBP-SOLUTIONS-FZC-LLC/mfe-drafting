@@ -2,13 +2,14 @@
 
 How GitHub Actions builds, tests, and publishes `mfe-drafting`. Workflows live in [`.github/workflows/`](../../.github/workflows). Scripts they call live in [`.github/scripts/`](../../.github/scripts).
 
-Five workflow files (same layout as `mfe-dashboard`; copy and retarget before enabling publish). Markdown-only pushes and pull requests skip `ci.yml` (`paths-ignore: '**.md'`). A commit that also touches code still runs.
+Six workflow files, the same layout as `mfe-operator` (no Playwright job, `arch-lint` or bundle budget yet). Markdown-only pushes and pull requests skip `ci.yml` (`paths-ignore: '**.md'`). A commit that also touches code still runs.
 
 | Workflow | When | What it decides |
 |---|---|---|
 | [`ci.yml`](../../.github/workflows/ci.yml) | Pull request or push to `main` or `master`, or a manual run | Tests, image, scan, smoke. Push to `main` also publishes and signs |
 | [`validate-test.yml`](../../.github/workflows/validate-test.yml) | Called by `ci.yml` and `release.yml` | Vitest, the 95% coverage gate, then `npm run build` |
-| [`validate-quality.yml`](../../.github/workflows/validate-quality.yml) | Called by `ci.yml` and `release.yml` | Workflow hygiene, digest-pinned `FROM` lines, production `npm audit` |
+| [`validate-dependencies.yml`](../../.github/workflows/validate-dependencies.yml) | Called by `ci.yml` and `release.yml` | OWASP Dependency-Check on `package-lock.json`, CVSS ≥ 7 fails. Needs the secret `NVD_API_KEY`. Suppressions only in `config/dependency-check-suppressions.xml` |
+| [`validate-quality.yml`](../../.github/workflows/validate-quality.yml) | Called by `ci.yml` and `release.yml` | `npm run lint`, workflow hygiene, digest-pinned `FROM` lines, production `npm audit` |
 | [`changelog-check.yml`](../../.github/workflows/changelog-check.yml) | Pull request touching `src/`, the lockfile, the Dockerfile, nginx, `rsbuild.config.ts`, or `index.html` | `CHANGELOG.md` is in the diff |
 | [`release.yml`](../../.github/workflows/release.yml) | Tag `vX.Y.Z` or `vX.Y.Z-*`, or a manual run with a tag input | Changelog section, image, SBOM, provenance, GitHub Release |
 
@@ -50,8 +51,9 @@ Source: [`mermaid/ci-flow.mmd`](mermaid/ci-flow.mmd).
 | Job | Gate |
 |---|---|
 | `validate-test` | `npm ci`, `npm run test:coverage`, [`.github/scripts/coverage-gate.mjs`](../../.github/scripts/coverage-gate.mjs) at 95% for statements, branches, functions, and lines, upload `coverage/`, then `npm run build` (`tsc` and Rsbuild). See [the coverage runbook](../runbook-coverage-gate.md) |
-| `validate-quality` | No HTML entities in workflows or scripts. LF in `.github/scripts`, `.github/workflows`, `Dockerfile`, and `nginx/`. Every `FROM` is `image:tag@sha256:…`. `.dockerignore` exists. `npm audit --omit=dev --audit-level=high` |
+| `validate-quality` | `npm run lint`. No HTML entities in workflows or scripts. LF in `.github/scripts`, `.github/workflows`, `Dockerfile`, and `nginx/`. Every `FROM` is `image:tag@sha256:…`. `.dockerignore` exists. `npm audit --omit=dev --audit-level=high` |
 | `build-image` | Hadolint on `Dockerfile`, then a `linux/amd64` build tagged `mfe-drafting-ci-test` and stored in the Actions cache. No environment URL is a build arg; logout comes from the mounted `runtime.json` |
+| `validate-dependencies` | Java 21, the cached NVD data, `.github/scripts/dependency-check.sh`; the report is uploaded as an artifact |
 | `trivy` | Reloads that cached image. Fails on unfixed **CRITICAL**, **HIGH**, or **UNKNOWN**. See [the image runbook](../runbook-image-scan.md) |
 | `smoke` | Same cached image. Image size, `GET /healthz` contains `ok`, `GET /` is 200 and contains `id="app"`, `GET /remoteEntry.js` is 200 |
 | `pr-summary` | Posts one PR comment when the summary job is wired |

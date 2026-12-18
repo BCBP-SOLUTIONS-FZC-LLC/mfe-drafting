@@ -6,6 +6,14 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ## [Unreleased]
 
+### Added
+
+- CI and release pipeline, modelled on `mfe-operator`: `ci.yml`, `validate-test`, `validate-quality`, `validate-dependencies` (OWASP), `changelog-check`, `release.yml`, the scripts they call, CODEOWNERS, Dependabot, issue and PR templates, `.trivyignore`, `.gitattributes`.
+
+### Documentation
+
+- Added the low-level design (`docs/lld`) and the `.claude/` guidance folder. README, ARCHITECTURE, the diagrams, the assessment, test README, CONTRIBUTING and VERSIONING now match the code: `./App` takes no props, the shell draws the frame, the AI streams and the `drafting.ai.live` flag, ADRs 0007–0009 (0004 superseded).
+
 ### Changed
 
 - Entities re-shaped to the R&G contract (LLM spec C-4, C-5, C-7, C-9): evidence is one tier (`SUPPORTED`, `PARTIAL`, `INSUFFICIENT`, `NOT_COMPUTED`) instead of letter grades, and a source shows its rank, not a grade. A generation run has the eight run statuses and failure reasons, its sections the five generation states (`gap` and `failed` included, plus "flagged for review"), and its outline is `{ref, type}[]` with a version and gate expiry. The dashboard, overview, workspace and approval screens show them; a run status and a section state are never shown on the same chip as an evidence tier.

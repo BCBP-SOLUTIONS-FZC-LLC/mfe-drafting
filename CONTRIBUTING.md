@@ -27,7 +27,7 @@ The hook rejects:
 ## What a change has to keep true
 
 - Federation name stays `drafting`, the expose stays `./App`, and React stays a strict singleton from the shell (`rsbuild.config.ts`).
-- `./App` keeps optional `userLabel` and `onLogout`. New required props are a breaking change ([VERSIONING.md](VERSIONING.md)).
+- `./App` takes no props. Adding a required prop is a breaking change ([VERSIONING.md](VERSIONING.md)).
 - Remote routes stay `/drafting/*` under the workspace basename. The signed-in URL is still `/t/<slug>/drafting/…`. Changing that prefix is a breaking change ([VERSIONING.md](VERSIONING.md)).
 - A new runtime setting is documented in [README.md](README.md) and added to `public/config/runtime.json` and `config/runtime.local.json`. It is not a Docker build arg.
 - Theme preference stays on the SDK `storage('drafting')` keys `appTheme` and `themeMode`. Do not call `localStorage` directly.
@@ -38,8 +38,8 @@ The hook rejects:
 
 | Layer | Directory | Use it for |
 |---|---|---|
-| Unit | `test/unit` | Theme bootstrap / `main.tsx` |
-| End to end | `test/e2e` | Render `App` inside `MemoryRouter` (embedded) and cover C9–C11 flows |
+| Unit | `test/unit` | Domain rules, use cases, the stream state machine, both AI adapters, the composition root, metrics, standalone bootstrap |
+| End to end | `test/e2e` | Render `App` inside `MemoryRouter` (embedded): C9–C11, Ask AI cases, run and section states |
 
 `npm run test:ci` must stay at or above 95% statements, branches, functions, and lines. The check is `.github/scripts/coverage-gate.mjs`, not a Vitest threshold.
 
@@ -48,7 +48,9 @@ The hook rejects:
 | You changed | Update |
 |---|---|
 | `src/`, dependencies, Dockerfile, nginx, `rsbuild.config.ts`, `index.html` | `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) |
-| A route, prop, or runtime-config field | [README.md](README.md) and, if the contract moved, [VERSIONING.md](VERSIONING.md) |
+| A route or runtime-config field (including the flag `drafting.ai.live`) | [README.md](README.md) and, if the contract moved, [VERSIONING.md](VERSIONING.md) |
+| An AI request, frame or vocabulary | [docs/lld](docs/lld/mfe-drafting-lld.md) §6 and §8 |
+| A metric | `docs/observability/metrics.md` |
 | A pipeline job | [docs/pipeline/README.md](docs/pipeline/README.md) and the matching runbook |
 
 ## Branches and commits
