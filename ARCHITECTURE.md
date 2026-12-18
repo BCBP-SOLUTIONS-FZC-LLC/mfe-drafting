@@ -43,7 +43,7 @@ flowchart TB
 | `src/domain/entities/` | `drafting.ts` (sections, approvals, runs) and `generation.ts` (the AI contract: tier, frames, verdict, requests) |
 | `src/domain/rules/section.ts` | Version conflict, comment feed |
 | `src/infrastructure/fixtures/` | Session repository, snapshot data, the scripted AI streams and their flag switch |
-| `src/infrastructure/api/generationStream.http.ts` | The real AI adapter and the A-9 reader over the SDK `ApiClient` |
+| `src/infrastructure/api/generationStream.http.ts` | The real AI adapter (45 s first byte on R-3 and A-6) and the A-9 reader over the SDK `ApiClient` |
 | `src/infrastructure/telemetry/metrics.ts` | The only meter, through the SDK; names listed in `docs/observability/metrics.md` |
 | `nginx/default.conf` | Port 8080, `/healthz`, no-cache federation files |
 
@@ -148,7 +148,7 @@ stateDiagram-v2
 | One stream per Section: Generate is disabled while a stream is open | `GenerationSession.active` |
 | An `Idempotency-Key` per intent (one Generate click), reused on a replay, new for a retry | `GenerationSession.start/retry/replay` |
 | After a drop, re-send with the same key. `409` with an in-flight generation id backs off 2, 4, 8 s up to 30 s | `replayWithBackoff` |
-| A replayed verdict carries no text: read the stored version (A-9). The partial text is never shown as verified | `finishWithVerdict`, `ArtefactContent` |
+| A replayed verdict carries no text: read the stored version (A-9) by `sectionVersionNo`, never the artefact `versionNo`; no section number, no read. The partial text is never shown as verified | `finishWithVerdict`, `ArtefactContent` |
 | Badge first, then text. Insert and Replace only after a verdict, only with the verified text, and only after the user accepts an `INSUFFICIENT` or `NOT_COMPUTED` result | `AskAiDrawer` |
 | Requests are snake_case on the wire, frames camelCase in the app | `generationStream.http.ts` (`snakeize`, `camelize`) |
 | The adapter is chosen per call from the flag `drafting.ai.live` | `switchedGenerationStream` |
@@ -184,7 +184,7 @@ Theme keys `appTheme` and `themeMode` are written through the platform SDK `stor
 | Verdict with a refusal | “No answer: not enough evidence”, the reason, Rephrase / Try again |
 | `error` frame, or a dropped connection | The text so far, labelled “Unverified draft”; Try again (new key) or Check the result (same key) |
 | Stop | “Stopped — unverified”; the AI may finish in the background and still use tokens |
-| Run suspended for quota | Paused panel with Buy tokens / Upgrade for owners and admins, otherwise “ask your admin” |
+| Run suspended for quota | Paused panel: Buy tokens for `manage:subscription`, Upgrade for `change:plan`, otherwise “ask your admin” (no date for members; owners and admins see UM-T1's `period.end`) |
 | Run suspended because the workspace is suspended | Paused; no action, it resumes on reactivation |
 | Failed run, gap or failed section | The reason; sections that finished stay readable; a gap or failure never blocks the document |
 | Approval content change (simulated) | Warning banner + Review Latest |

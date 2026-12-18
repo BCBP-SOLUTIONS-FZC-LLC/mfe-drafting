@@ -23,7 +23,7 @@ Port 5004 may already be taken on this machine by another process; preview on an
 
 | Goal | How |
 |---|---|
-| A scripted case, standalone | `http://localhost:5004/drafting/sections/sec-methodology?aiCase=<scenario>` (`normal`, `supported`, `notGraded`, `blocking`, `refusal`, `errorFrame`, `drop`, `degraded`, `clamped`, `factConflict`, `requiredInputMissing`, `quota`, `notPermitted`, `keyConflict`, `overBudget`). Inside the shell the URL is ignored |
+| A scripted case, standalone | `http://localhost:5004/drafting/sections/sec-methodology?aiCase=<scenario>` (`normal`, `supported`, `notGraded`, `blocking`, `refusal`, `errorFrame`, `drop`, `degraded`, `clamped`, `factConflict`, `secondDraft`, `noCitationMap`, `requiredInputMissing`, `quota`, `notPermitted`, `keyConflict`, `overBudget`). Inside the shell the URL is ignored |
 | The real adapter | Set `"flags": { "drafting.ai.live": true }` in the environment's `runtime.json` (or a tenant feature flag). It needs R&G reachable at `/api/v1/*`, and real Tender Section ids (the section ids are fixtures today). web-shell's dev server proxies R&G (`DEV_LLM_*`) |
 | Turn a whole environment's drafting off | web-shell's kill switch: flag `remote.drafting.disabled` or `remotes.killSwitch`. Not this repo's |
 
@@ -60,7 +60,7 @@ The image serves `/config/runtime.json` from `public/config/runtime.json` unless
 
 ## Branches and PRs
 
-Branch `drafting-initial-setup` carries PR #2 into `main`. Commit and push only when asked. Never merge with `--admin` unless the user says so.
+PR #2 (initial remote) and #8 (quota notice) are merged; #10 (section version number, citation map, first byte) is open. Branch from `main`. Commit and push only when asked. Never merge with `--admin` unless the user says so.
 
 ## Claude Code settings
 

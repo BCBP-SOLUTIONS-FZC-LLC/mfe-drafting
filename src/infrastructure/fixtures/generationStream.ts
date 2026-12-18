@@ -7,7 +7,7 @@ import type { VerdictFrame } from '../../domain/entities/generation'
 
 export const SCENARIOS = [
   'normal', 'supported', 'notGraded', 'blocking', 'refusal', 'errorFrame', 'drop', 'degraded', 'clamped',
-  'factConflict', 'requiredInputMissing', 'quota', 'notPermitted', 'keyConflict', 'overBudget',
+  'factConflict', 'secondDraft', 'noCitationMap', 'requiredInputMissing', 'quota', 'notPermitted', 'keyConflict', 'overBudget',
 ] as const
 export type Scenario = (typeof SCENARIOS)[number]
 
@@ -23,6 +23,8 @@ const verdict = (over: Partial<VerdictFrame> = {}): VerdictFrame => ({
   generationId: 'gen-1',
   artefactVersionId: 'av-1',
   versionNo: 1,
+  sectionVersionNo: 1,
+  citationMap: { 'c-01': 'ch-1' },
   retrievalSetId: 'rs-1',
   citations: [
     { claimOrdinal: 1, outcome: 'supported', citedChunkIds: ['ch-1'], tierDecided: 'deterministic' },
@@ -71,6 +73,9 @@ function plan(s: Scenario): Frames {
     case 'degraded':
       return { text: 4, end: { kind: 'verdict', frame: verdict({ degradationMarkers: [{ stage: 'embed', reason: 'quota_refused', appliedFallback: 'lexical_only' }], disclaimerRef: 'disc-legal-1' }) } }
     case 'clamped': return { text: 4, end: { kind: 'verdict', frame: verdict({ evidenceTier: 'PARTIAL', eligibility: { state: 'GENERATABLE', requestedMode: 'automation', effectiveMode: 'assistance', clamped: true, clampReason: 'profile_not_validated' } }) } }
+    // A second draft: the section number (2) has moved on from the artefact version (1).
+    case 'secondDraft': return { text: 4, end: { kind: 'verdict', frame: verdict({ sectionVersionNo: 2 }) } }
+    case 'noCitationMap': return { text: 4, end: { kind: 'verdict', frame: verdict({ citationMap: undefined }) } }
     case 'factConflict':
       return { text: 4, end: { kind: 'verdict', frame: verdict({ factConflict: { conflictId: 'fc-1', factKey: 'contract_duration', establishedValue: '24 months', establishedBySectionId: 'sec-scope', instructionValue: '36 months', choices: ['keep_established', 'update_fact', 'dismiss'] } }) } }
     default:
@@ -114,11 +119,13 @@ export function fixtureGenerationStream(options: FixtureOptions = {}): Generatio
     const scenario = options.scenario?.() ?? 'normal'
     const refuse = BEFORE_FIRST_BYTE[scenario]
     if (refuse) return Promise.reject(refuse())
+    // A-6: no artefact version, a section version, and the prior one it replaces.
+    const a6 = { versionNo: undefined, sectionVersionNo: 3, priorSectionVersionId: 'sv-2', sectionVersionId: 'sv-3' }
     // A replay of a dropped request: one verdict flagged `replay`, no text (read it with A-9).
     if (key && dropped.has(key)) {
       dropped.delete(key)
       return Promise.resolve((async function* (): AsyncGenerator<StreamEvent> {
-        yield { kind: 'verdict', frame: verdict({ replay: true }) }
+        yield { kind: 'verdict', frame: verdict({ replay: true, ...(regenerate ? a6 : {}) }) }
       })())
     }
     const p = plan(regenerate && scenario !== 'factConflict' ? 'normal' : scenario)
@@ -134,7 +141,7 @@ export function fixtureGenerationStream(options: FixtureOptions = {}): Generatio
         if (key) dropped.add(key)
         throw new NetworkError(false, 'fixture')
       }
-      yield p.end
+      yield regenerate && p.end.kind === 'verdict' ? { kind: 'verdict', frame: { ...p.end.frame, ...a6 } } : p.end
     })())
   }
 

@@ -37,7 +37,7 @@ Remaining gaps, recorded in the ADRs:
 - Playwright is not in this repo. Critical journeys are covered by Vitest and React Testing Library in `test/e2e`, including every scripted AI case.
 - There is no `arch-lint` (dependency-cruiser) yet, unlike `mfe-dashboard`: the layer rule is held by review.
 - CI is the `mfe-operator` pipeline (test with the 95% gate, quality, OWASP, image, Trivy, smoke, publish, release; see `docs/pipeline`). It has no Playwright job, `arch-lint` or bundle budget yet, and has not run on GitHub (billing).
-- web-shell `0.7.0` lists the drafting remote and links its sub-menu. A remote built on SDK alpha.12 loads only after that shell is deployed.
+- web-shell `0.8.1` (listed since `0.7.0`) lists the drafting remote and links its sub-menu. A remote built on SDK alpha.12 loads only after that shell is deployed.
 - Writes need `use:ai-drafting` (ADR 0008; the `update:tender` fallback is gone).
 
 ## 3. Target architecture

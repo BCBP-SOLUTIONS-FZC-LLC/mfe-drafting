@@ -4,9 +4,9 @@
 
 | Field | Value |
 |---|---|
-| **Repository** | `mfe-drafting` (branch `drafting-initial-setup`, PR #2) |
+| **Repository** | `mfe-drafting` (`main`; PR #2 initial remote, #8 quota notice, #10 section version number and citation map) |
 | **Remote name** | `drafting`, container `__platform_mfe_drafting`, exposes `./App` |
-| **Shell** | web-shell `0.7.0`, mounts `./App` at `/t/<slug>/drafting/*` |
+| **Shell** | web-shell `0.8.1` (minimum `0.7.1` for writes, `0.8.0` for the quota notice's billing buttons), mounts `./App` at `/t/<slug>/drafting/*` |
 | **Platform packages** | `@bcbp-solutions-fzc-llc/frontend-sdk`, `webpack-preset`, `eslint-plugin` `1.0.0-alpha.12` (exact) |
 | **Product source** | LLM Product and Screen Specification v0.2 (`llm-product-screen-spec.md`) |
 | **Status** | Pre-release (`0.0.0`). Data is fixtures. AI streams: fixture by default, real adapter behind a flag |
@@ -155,7 +155,7 @@ Inside the shell the shell's runtime config applies. Standalone, `main.tsx` load
 | Messages | `registerNamespace`, `useT('drafting')` |
 | Dates | `formatDate` (`/i18n`) |
 | Permissions, read-only, step-up | `useHasPermission`, `useReadOnly`, `useStepUp` |
-| Workspace | `useWorkspace`, `slugFromPath` |
+| Workspace, tenant id | `useWorkspace`, `slugFromPath`, `useSessionContext` (`tenantId` for UM-T1) |
 | Navigation to another remote | `navigate('billing', path)` (`/nav`) |
 | Route templates | `useRouteTemplate` |
 | AI streams | `createApiClient().stream()`, `parseProblemBody`, `ProblemError`, `NetworkError` (`/http`, `/problem`) |
@@ -192,7 +192,7 @@ Public subpaths only. Nothing here reimplements an SDK capability. In particular
 | Type | Meaning |
 |---|---|
 | `DraftFrame` | `{ delta, citationRefs[] }` (provisional markers, inert until the verdict) |
-| `VerdictFrame` | `artefactId`, `generationId`, `artefactVersionId?`, `versionNo?`, `retrievalSetId?`, `citations[]` (`claimOrdinal`, `outcome` supported/unsupported/miscited/gap, chunk ids), `groundedness` (counts), `completeness` (`verdict`, `missedItems[]`), `evidenceTier`, `eligibility` (incl. `clamped`), `degradationMarkers[]`, `delivery`, `disclaimerRef?`, `refusal?`, `replay?`, `sectionVersionId?`, `factConflict?` |
+| `VerdictFrame` | `artefactId`, `generationId`, `artefactVersionId?`, `versionNo?` (the artefact's; absent on A-6), `sectionVersionNo?` (A-9's `{no}`; absent until R&G ships it), `citationMap?` (marker `c-NN` to chunk id; absent for older versions), `retrievalSetId?`, `citations[]` (`claimOrdinal`, `outcome` supported/unsupported/miscited/gap, chunk ids), `groundedness` (counts), `completeness` (`verdict`, `missedItems[]`), `evidenceTier`, `eligibility` (incl. `clamped`), `degradationMarkers[]`, `delivery`, `disclaimerRef?`, `refusal?`, `replay?`, `sectionVersionId?`, `priorSectionVersionId?` (A-6 only), `factConflict?` |
 | `AnswerRequest` (R-2) | `question` (≤ 4,000), `scope { tenderId?, collectionTypes }`, `requestedMode` |
 | `DraftRequest` (R-3) | `tenderId`, `tenderSectionRef`, `sectionType`, `userPrompt` (≤ 8,000), `scope`, `requestedMode` |
 | `RegenerateRequest` (A-6) | `baseVersionId` (the optimistic lock), `instruction?` |
@@ -225,7 +225,7 @@ The shell's `RemoteBoundary` loads the container, calls `get('./App')` and rende
 
 ### 7.4 A dropped stream
 
-The text so far is kept and labelled "Unverified draft". **Check the result** re-sends the same request with the **same key**. R&G answers with one verdict (`replay: true`, no text). The session then reads the stored text with A-9 (R-3 only: the sent `tenderSectionRef`) and only then offers Insert. If the text cannot be read (a `404` counts), or the request was an answer (needs A-4, not built) or a regeneration, the result is shown with "nothing to insert". A regeneration is never read: the verdict's `version_no` is the artefact version, A-9 wants the section version, and an A-6 mints no artefact version. A `409` carrying an in-flight generation id means "still generating": back off 2, 4, 8 s up to 30 s.
+The text so far is kept and labelled "Unverified draft". **Check the result** re-sends the same request with the **same key**. R&G answers with one verdict (`replay: true`, no text). The session then reads the stored text with A-9 and only then offers Insert. The ref is the sent `tenderSectionRef` (R-3) or A-6's own `ref`; the number is the verdict's `sectionVersionNo`, **never** `versionNo` (the artefact version counts separately and is absent on A-6). If the text cannot be read (a `404` counts), the verdict has no `sectionVersionNo` (R&G not yet deployed with it), or the request was an answer (needs A-4, not built), the result is shown with "nothing to insert". A `409` carrying an in-flight generation id means "still generating": back off 2, 4, 8 s up to 30 s.
 
 ### 7.5 Regenerate and fact conflicts
 
@@ -251,7 +251,7 @@ The evidence tier shows first. Sign needs step-up (`useStepUp`); a content chang
 | `POST /v1/artefacts/:id/sections/:ref/fact-conflict-resolution` (A-7) | `resolveFactConflict` | `conflict_id`, `resolution` |
 | `GET /v1/artefacts/:id/sections/:ref/versions/:version/content` (A-9) | `ArtefactContent.read` | none |
 
-Route templates start at `/v1/…`; the client's base URL is `/api`. The request goes out through `ApiClient.stream()` with `idleTimeoutMs` 45 s (three missed 15 s heartbeats) and no total deadline. `Idempotency-Key` is sent for R-2 and R-3 only.
+Route templates start at `/v1/…`; the client's base URL is `/api`. The request goes out through `ApiClient.stream()` with `idleTimeoutMs` 45 s (three missed 15 s heartbeats), `firstByteTimeoutMs` 45 s on R-3 and A-6 (R&G's stream deadline is 40 s, above the SDK's 35 s default) and the SDK default on R-2 (deadline 12 s), and no total deadline. The 45 s is from local figures; revisit with R&G's staging ones (OQ-34). `Idempotency-Key` is sent for R-2 and R-3 only.
 
 ### 8.2 Frames
 
@@ -277,7 +277,7 @@ Route templates start at `/v1/…`; the client's base URL is `/api`. The request
 | Status | Code | Shown |
 |---|---|---|
 | 422 | `REQUIRED_INPUT_MISSING` | The missing roles from `missingRoles` (keys only) |
-| 429 | `QUOTA_EXHAUSTED` | "AI Credits Exhausted" and `QuotaNotice` (`manage:subscription` gets Buy tokens, `change:plan` gets Upgrade; links carry `?from=ai-quota`; reset date from UM-T1 `period.end`) |
+| 429 | `QUOTA_EXHAUSTED` | "AI Credits Exhausted" and `QuotaNotice` (`manage:subscription` gets Buy tokens, `change:plan` gets Upgrade; links carry `?from=ai-quota`; reset date from UM-T1 `period.end`, `GET /v1/tenants/:id/usage`, read only for `manage:subscription` holders; a member gets no call and no date, "ask your admin" only; the UTC month start is the fallback while loading or on failure) |
 | 403 | `GENERATION_NOT_PERMITTED` | Not permitted |
 | 409 | `IDEMPOTENCY_KEY_CONFLICT` | "Still generating. Try again shortly." |
 | 409 | `TENDER_CLOSED` | Read-only |
@@ -292,7 +292,7 @@ Route templates start at `/v1/…`; the client's base URL is `/api`. The request
 |---|---|---|
 | File | `fixtures/generationStream.ts` | `api/generationStream.http.ts` |
 | Chosen | Flag off (default) | Flag `drafting.ai.live` on, per call |
-| Cases | `normal`, `supported`, `notGraded`, `blocking`, `refusal`, `errorFrame`, `drop`, `degraded`, `clamped`, `factConflict`, `requiredInputMissing`, `quota`, `notPermitted`, `keyConflict`, `overBudget`. A replay of a dropped key yields one `replay` verdict. A regenerate is scripted as `normal` (or `factConflict`) | n/a |
+| Cases | `normal`, `supported`, `notGraded`, `blocking`, `refusal`, `errorFrame`, `drop`, `degraded`, `clamped`, `factConflict`, `secondDraft` (section number ≠ artefact version), `noCitationMap`, `requiredInputMissing`, `quota`, `notPermitted`, `keyConflict`, `overBudget`. A replay of a dropped key yields one `replay` verdict. A regenerate is scripted as `normal` (or `factConflict`) with A-6 fields: no `version_no`, section version 3, `prior_section_version_id` | n/a |
 | Standalone switch | `?aiCase=<scenario>`, enabled only by `main.tsx` | n/a |
 
 ## 9. Access
@@ -352,9 +352,9 @@ No tokens are read or stored. The SDK sends the token only to the page's own ori
 | 1 | **Turn on `drafting.ai.live`** | R&G deployed with a Model Gateway; web-shell's stream deployment items (collector allowlist, stream path check, CloudFront buffering); Tender's Section reads for real `tenderId`, `tenderSectionRef`, `sectionType` |
 | 2 | Confirm the assumed contracts | A-9 response shape (`{content}`), the A-7 path, fact-conflict `choices` as strings, `missed_items` as strings, the `completeness` and `groundedness` field names, the scope chip → `collection_types` map |
 | 4 | Tender persistence of Insert / Replace | Tender's draft write carrying `artefact_id` and `artefact_version_id` (LLM-UX-4); today it updates the session fixture |
-| 5 | Replayed answers and regenerations | A-4 for an R-2 replay. For an A-6 replay, a section version number on the verdict (LLM-FE-Q8) so A-9 can be called with the right number |
-| 6 | "Compare with previous" and the sources page (C9b) | Their screens; the drawer shows the retrieval set id as text |
-| 7 | Citation markers | LLM-FE-Q2: R&G returning the `c-NN` → chunk map. Until then markers stay inert and the verified list is by claim ordinal |
+| 5 | Replayed answers | A-4 for an R-2 replay (its synthetic section id). R-3 and A-6 replays read A-9 once R&G deploys `section_version_no` (LLM-FE-Q8; mapped and tested here) |
+| 6 | "Compare with previous" and the sources page (C9b) | Their screens; show "Compare" only with `priorSectionVersionId` (A-6). The drawer shows the retrieval set id as text |
+| 7 | Citation markers as links | `citationMap` is mapped (LLM-FE-Q2) but markers stay inert: an R-5 client and a source card are needed to open a source. Without a map the verified list is by claim ordinal |
 | 8 | Disclaimer text | LLM-FE-Q9: Tender resolves `disclaimerRef`; only the ref is shown |
 | 9 | Outline editor, Cancel, Resume (W-3 to W-7) | The API; the outline version is not sent on approve |
 | 10 | Domain Profile labels for section types | Tender; types are shown as plain words |
