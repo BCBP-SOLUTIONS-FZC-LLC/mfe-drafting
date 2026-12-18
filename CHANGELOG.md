@@ -8,6 +8,8 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Changed
 
+- Writing needs `use:ai-drafting` only; the `update:tender` fallback is removed (web-shell v0.7.1 grants it to every role). **Deploy only with web-shell v0.7.1 or later**: on v0.7.0 or earlier nobody can write.
+
 - Dependency bumps in one change: image builder `node:25-bookworm`, runtime `nginx-unprivileged:1.31-alpine`, `github/codeql-action` 4.39.7.
 
 ### Fixed

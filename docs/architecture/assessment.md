@@ -38,7 +38,7 @@ Remaining gaps, recorded in the ADRs:
 - There is no `arch-lint` (dependency-cruiser) yet, unlike `mfe-dashboard`: the layer rule is held by review.
 - CI is the `mfe-operator` pipeline (test with the 95% gate, quality, OWASP, image, Trivy, smoke, publish, release; see `docs/pipeline`). It has no Playwright job, `arch-lint` or bundle budget yet, and has not run on GitHub (billing).
 - web-shell `0.7.0` lists the drafting remote and links its sub-menu. A remote built on SDK alpha.12 loads only after that shell is deployed.
-- Writes need `use:ai-drafting` with a temporary `update:tender` fallback (ADR 0008).
+- Writes need `use:ai-drafting` (ADR 0008; the `update:tender` fallback is gone).
 
 ## 3. Target architecture
 
@@ -97,7 +97,7 @@ Presentation does not import fetch, axios, Keycloak, or browser storage. Domain 
 5. Add Playwright for login (shell), create/save section, outline approval, and approve-and-sign once the shell and API are available in CI.
 6. Coverage: the suite is 15 files and 180 tests; statements 98.9%, branches 97.1%, functions 98.7%, lines 99.5%. CI runs the 95% gate. Domain rules, the stream state machine and both AI adapters have their own tests; the screens are covered by journeys in `test/e2e`.
 7. Done: the AI streams behind a port (ADR 0007) and the entity re-shape (ADR 0009).
-8. Next: wire the real adapter in an environment (needs R&G deployed and Tender's Section reads), remove the `update:tender` fallback when the shell grants `use:ai-drafting`, and add the image, scan and release workflows.
+8. Next: wire the real adapter in an environment (needs R&G deployed and Tender's Section reads), and add the image, scan and release workflows.
 
 ## 7. Decisions
 
@@ -110,7 +110,7 @@ ADRs:
 - [0005 — Local UI primitives until the design system is published](adr/0005-local-ui-primitives.md)
 - [0006 — CI runs lint, typecheck, and Vitest](adr/0006-ci-scope.md)
 - [0007 — AI streams behind a port, fixture by default, real adapter by flag](adr/0007-ai-streams-behind-a-port.md)
-- [0008 — Writes need `use:ai-drafting`, with `update:tender` as a temporary fallback](adr/0008-use-ai-drafting-access.md) (supersedes 0004)
+- [0008 — Writes need `use:ai-drafting`](adr/0008-use-ai-drafting-access.md) (supersedes 0004)
 - [0009 — Entities follow the Retrieval & Generation contract](adr/0009-entities-follow-the-rg-contract.md)
 
 ## Behaviour preserved

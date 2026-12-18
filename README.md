@@ -12,7 +12,7 @@ Section drafting, AI assist, approval/sign, and automated generation remote for 
 | Section, approval and generation data | **Fixtures.** There is no drafting API yet (Tender's Section reads are not built). `tenderId`, `tenderSectionRef` and `sectionType` on a section are fixture values |
 | AI streams (Ask AI) | Built behind the `GenerationStream` port. **Fixture adapter by default.** The real adapter (Retrieval & Generation through `ApiClient.stream()`) is used only when the runtime flag `drafting.ai.live` is `true` |
 | Evidence, run and section vocabularies | Follow the R&G contract (evidence tier, eight run statuses, five section states). See [docs/lld](docs/lld/mfe-drafting-lld.md) §6 |
-| Write access | `use:ai-drafting` and not read-only. `update:tender` still counts until web-shell grants `use:ai-drafting` |
+| Write access | `use:ai-drafting` and not read-only. Needs **web-shell `v0.7.1` or later** in the environment |
 | CI | The `mfe-operator` pipeline: test, quality, OWASP, image, Trivy, smoke, publish, release. Not yet run on GitHub (billing) or required on `main` |
 
 Open items and the assumptions to confirm before turning `drafting.ai.live` on: [LLD §15](docs/lld/mfe-drafting-lld.md#15-open-items).
@@ -82,7 +82,7 @@ Requests are camelCase in the app and snake_case on the wire (`tender_section_re
 
 ## Access
 
-Write buttons use `useDraftingAccess`: `use:ai-drafting` and a workspace that is not read-only. `update:tender` is a **transitional fallback** because web-shell does not grant `use:ai-drafting` yet ([ADR 0008](docs/architecture/adr/0008-use-ai-drafting-access.md)).
+Write buttons use `useDraftingAccess`: `use:ai-drafting` and a workspace that is not read-only ([ADR 0008](docs/architecture/adr/0008-use-ai-drafting-access.md)). web-shell `v0.7.1` grants it to every role. **Compatibility:** deploy this remote only with web-shell `v0.7.1` or later; on `v0.7.0` or earlier no role holds the permission, so nobody can write.
 
 ## nginx
 

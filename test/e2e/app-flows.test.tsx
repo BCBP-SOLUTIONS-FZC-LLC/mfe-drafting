@@ -163,7 +163,7 @@ describe('drafting app flows', () => {
 
   it('signs through shell step-up when the session asks for it', async () => {
     const platform = startPlatform({
-      permissions: ['read:tender', 'update:tender', 'read:members'],
+      permissions: ['read:tender', 'read:members', 'use:ai-drafting'],
       user: { sub: 'test-user', name: 'Test User', email: 'test.user@example.com', authTime: 0 },
       context: { mfaFreshnessSeconds: 1 },
     })
@@ -182,7 +182,7 @@ describe('drafting app flows', () => {
 
   it('keeps the approval unsigned when step-up fails', async () => {
     const platform = startPlatform({
-      permissions: ['read:tender', 'update:tender', 'read:members'],
+      permissions: ['read:tender', 'read:members', 'use:ai-drafting'],
       user: { sub: 'test-user', name: 'Test User', email: 'test.user@example.com', authTime: 0 },
       context: { mfaFreshnessSeconds: 1 },
     })
@@ -268,7 +268,7 @@ describe('drafting app flows', () => {
     expect(screen.getByRole('button', { name: 'Approve & Sign' })).toBeDisabled()
   })
 
-  it('hides other jobs when the session has one, and blocks writes without update access', async () => {
+  it('hides other jobs when the session has one, and blocks writes without use:ai-drafting', async () => {
     const oneJob = renderWithSession(new OnlyOneJob(), '/drafting/generate/gen-tech-1')
     expect(await screen.findByText(/Awaiting Outline Approval/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Commercial Schedule Generation/ })).not.toBeInTheDocument()
@@ -276,17 +276,17 @@ describe('drafting app flows', () => {
 
     startPlatform({ permissions: ['read:tender'] })
     const approve = renderEmbedded('/drafting/approve/apr-tech-1')
-    expect(await screen.findByText('You can view this workspace. Changing it needs update access on tenders.')).toBeInTheDocument()
+    expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve & Sign' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'User management' })).not.toBeInTheDocument()
     approve.unmount()
 
     const generation = renderEmbedded('/drafting/generate/gen-tech-1')
-    expect(await screen.findByText('You can view this workspace. Changing it needs update access on tenders.')).toBeInTheDocument()
+    expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
     generation.unmount()
 
     const section = renderEmbedded('/drafting/sections/sec-exec')
-    expect(await screen.findByText('You can view this workspace. Changing it needs update access on tenders.')).toBeInTheDocument()
+    expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Draft' })).toBeDisabled()
     section.unmount()
 
