@@ -313,6 +313,8 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
               <EvidenceTierBadge tier={state.verdict.evidenceTier} />
               {state.verdict.versionNo !== undefined ? (
                 <p className="m-0 text-xs text-aura-muted">{t('askAi.version', { n: state.verdict.versionNo })}</p>
+              ) : state.verdict.sectionVersionNo !== undefined ? (
+                <p className="m-0 text-xs text-aura-muted">{t('askAi.sectionVersion', { n: state.verdict.sectionVersionNo })}</p>
               ) : null}
               {state.verdict.eligibility.clamped ? <p className="m-0 text-xs text-aura-muted">{t('askAi.clamped')}</p> : null}
               {state.verdict.degradationMarkers.map((m) => (

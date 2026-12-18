@@ -335,6 +335,22 @@ describe('sparse verdicts and stored text', () => {
     expect(drawer.queryByText(/Sources searched/)).not.toBeInTheDocument()
   })
 
+  it('shows the section version when there is no artefact version (A-6), and the artefact version otherwise', async () => {
+    mount(sparse({ ...base, sectionVersionNo: 3 }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    const drawer = within(await screen.findByRole('dialog'))
+    expect(await drawer.findByText('Section version 3')).toBeInTheDocument()
+    expect(drawer.queryByText(/^Version \d/)).not.toBeInTheDocument()
+  })
+
+  it('shows the artefact version when both are present', async () => {
+    mount(sparse({ ...base, versionNo: 1, sectionVersionNo: 2 }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('Version 1')).toBeInTheDocument()
+  })
+
   it('inserts with provenance that has no version id', async () => {
     const insert = vi.fn()
     const deps = createDependencies({ generation: { ...sparse({ ...base, replay: false }), draft: fixtureGenerationStream({ scenario: () => 'supported', delayMs: 0 }).draft } })

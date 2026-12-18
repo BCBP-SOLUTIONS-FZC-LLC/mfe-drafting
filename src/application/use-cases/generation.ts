@@ -247,12 +247,14 @@ export class GenerationSession {
     // A replayed verdict carries no text, and the partial text from the dropped stream is not the verified
     // text: read the stored version (A-9), and until then offer nothing to insert.
     const req = this.last!.req
-    // A-9 wants the SECTION version number; the verdict's `versionNo` is the ARTEFACT's. They match for a first
-    // draft, but an A-6 regeneration mints a section version and no artefact version, so it is not read until
-    // R&G puts the section number on the verdict (LLM-FE-Q8).
-    const ref = req.kind === 'draft' ? req.body.tenderSectionRef : undefined
+    // A-9 wants the SECTION version number, `sectionVersionNo`. The verdict's `versionNo` is the artefact's and
+    // counts separately, so it is never used here (LLM-FE-Q8). Until R&G sends the field the read is skipped.
+    // The ref is the tender section's for R-3 and A-6's own; an R-2 answer has none here (its synthetic section
+    // id comes from A-4, which this remote does not call).
+    const ref = req.kind === 'draft' ? req.body.tenderSectionRef : req.kind === 'regenerate' ? req.ref : undefined
+    const sectionNo = verdict.sectionVersionNo
     const artefactId = verdict.artefactId
-    if (!this.content || !ref || verdict.versionNo === undefined) {
+    if (!this.content || !ref || sectionNo === undefined) {
       this.set({ status: 'verified', text: '', textState: 'unavailable', verdict })
       this.report('verified')
       return
@@ -261,7 +263,7 @@ export class GenerationSession {
     const controller = new AbortController()
     this.controller = controller
     try {
-      const stored = await this.content.read(artefactId, ref, verdict.versionNo, { signal: controller.signal })
+      const stored = await this.content.read(artefactId, ref, sectionNo, { signal: controller.signal })
       if (run !== this.run) return
       this.controller = null
       this.set(stored ? { status: 'verified', text: stored, textState: 'ready', verdict } : { status: 'verified', text: '', textState: 'unavailable', verdict })

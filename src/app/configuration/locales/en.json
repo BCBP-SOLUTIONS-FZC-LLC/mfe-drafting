@@ -264,6 +264,7 @@
   "askAi.rephrase": "Rephrase",
   "askAi.retrievalSet": "Sources searched: set {id}",
   "askAi.version": "Version {n}",
+  "askAi.sectionVersion": "Section version {n}",
   "askAi.disclaimer": "A disclaimer applies to this text ({ref}).",
   "askAi.gaps": "Gaps",
   "askAi.claim.supported": "Claim {n}: supported",

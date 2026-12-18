@@ -32,7 +32,12 @@ export type VerdictFrame = {
   artefactId: string
   generationId: string
   artefactVersionId?: string
+  /** The artefact's version. Absent (`null` on the wire) on A-6. Not the section version: that is `sectionVersionNo`. */
   versionNo?: number
+  /** The SECTION version number, A-9's `{no}`. Counts separately from `versionNo`. Absent until R&G ships it. */
+  sectionVersionNo?: number
+  /** Phase-1 marker (`c-07`) to the chunk id it stood for. Absent for older versions and long-form sections. */
+  citationMap?: Readonly<Record<string, string>>
   retrievalSetId?: string
   citations: readonly VerdictCitation[]
   groundedness: { supported: number; unsupported: number; miscited: number; gaps: number; tiersRun: readonly string[] }
@@ -52,6 +57,7 @@ export type VerdictFrame = {
   refusal?: { reason: string }
   replay?: boolean
   sectionVersionId?: string
+  /** Sent on A-6 only. */
   priorSectionVersionId?: string
   factConflict?: FactConflict
 }

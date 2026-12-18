@@ -4,7 +4,7 @@ import { mockApi, mockProblem, mockSse } from '@bcbp-solutions-fzc-llc/frontend-
 import { describe, expect, it } from 'vitest'
 import type { StreamEvent } from '../../../src/application/ports/generationStream'
 import type { DraftRequest } from '../../../src/domain/entities/generation'
-import { camelize, httpArtefactContent, httpGenerationStream, snakeize } from '../../../src/infrastructure/api/generationStream.http'
+import { FIRST_BYTE_MS, camelize, httpArtefactContent, httpGenerationStream, snakeize } from '../../../src/infrastructure/api/generationStream.http'
 
 const api = () => createApiClient({ mfe: 'drafting' })
 const stream = () => httpGenerationStream(api())
@@ -29,6 +29,47 @@ async function collect(it: AsyncIterable<StreamEvent>) {
   for await (const e of it) out.push(e)
   return out
 }
+
+describe('first-byte timeout', () => {
+  it('is 45 s on R-3 and A-6 and left to the SDK default on R-2', async () => {
+    const real = api()
+    const seen: Record<string, unknown> = {}
+    const spy = { ...real, stream: (m: never, path: string, o: Record<string, unknown>) => { seen[path] = o.firstByteTimeoutMs; return real.stream(m, path as never, o) } } as typeof real
+    mockApi({
+      'POST /v1/answers': () => mockSse([verdictFrame()]),
+      'POST /v1/sections/drafts': () => mockSse([verdictFrame()]),
+      'POST /v1/artefacts/:id/sections/:ref/regenerate': () => mockSse([verdictFrame()]),
+    })
+    const s = httpGenerationStream(spy)
+    await collect(await s.answer({ question: 'q', scope: { collectionTypes: ['tenant'] }, requestedMode: 'assistance' }, call()))
+    await collect(await s.draft(BODY, call()))
+    await collect(await s.regenerateSection('a', 'r', { baseVersionId: 'v' }, call()))
+    expect(seen).toEqual({
+      '/v1/answers': undefined,
+      '/v1/sections/drafts': 45_000,
+      '/v1/artefacts/:id/sections/:ref/regenerate': 45_000,
+    })
+    expect(FIRST_BYTE_MS.answer).toBeUndefined()
+  })
+})
+
+describe('verdict section number and citation map', () => {
+  it('maps section_version_no and citation_map; null versions become undefined', async () => {
+    mockApi({
+      'POST /v1/artefacts/:id/sections/:ref/regenerate': () =>
+        mockSse([verdictFrame({ version_no: null, section_version_no: 3, citation_map: { 'c-07': 'ch_9', 'c-08': 5 } })]),
+    })
+    const [e] = await collect(await stream().regenerateSection('a', 'r', { baseVersionId: 'v' }, call()))
+    expect(e).toMatchObject({ frame: { versionNo: undefined, sectionVersionNo: 3, citationMap: { 'c-07': 'ch_9' } } })
+    expect((e as { frame: { citationMap: object } }).frame.citationMap).not.toHaveProperty('c-08')
+  })
+
+  it('leaves both undefined when R&G has not shipped them', async () => {
+    mockApi({ 'POST /v1/sections/drafts': () => mockSse([verdictFrame({ version_no: 1, citation_map: 'x' })]) })
+    const [e] = await collect(await stream().draft(BODY, call()))
+    expect(e).toMatchObject({ frame: { versionNo: 1, sectionVersionNo: undefined, citationMap: undefined } })
+  })
+})
 
 describe('httpGenerationStream', () => {
   it('maps draft and verdict frames to camelCase and ends after the verdict', async () => {

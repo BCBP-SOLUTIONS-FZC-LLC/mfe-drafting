@@ -8,6 +8,17 @@ import { APP_ID } from '../../shared/constants/app'
 
 const IDLE_TIMEOUT_MS = 45_000
 
+/**
+ * First-byte deadline per route. R-3 and A-6 have a 40 s stream deadline at R&G, above the SDK's 35 s default,
+ * so a slow but legitimate draft would be cut off in the browser while R&G still works. R-2's deadline is 12 s,
+ * below the default, so it takes the default. Local figures, not staging (R&G OQ-34): revisit then.
+ */
+export const FIRST_BYTE_MS: Record<'answer' | 'draft' | 'regenerate', number | undefined> = {
+  answer: undefined,
+  draft: 45_000,
+  regenerate: 45_000,
+}
+
 const camel = (key: string) => key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
 
@@ -48,11 +59,25 @@ function toConflict(raw: unknown): FactConflict | undefined {
   return { ...(c as object), choices: choices.filter(Boolean) } as unknown as FactConflict
 }
 
+/** `citation_map` from the raw frame (its keys are marker ids, never camelized). Non-string values are dropped. */
+function toCitationMap(data: unknown): Readonly<Record<string, string>> | undefined {
+  const raw = data && typeof data === 'object' ? (data as Record<string, unknown>).citation_map : undefined
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const entries = Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string')
+  return Object.fromEntries(entries)
+}
+
+/** A wire number, or undefined for `null` or anything else. */
+const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
+
 export function toVerdict(data: unknown): VerdictFrame {
   const f = camelize(data) as Record<string, unknown> & Partial<VerdictFrame>
   const completeness = (f.completeness ?? {}) as { verdict?: string; missedItems?: unknown[] }
   return {
     ...f,
+    versionNo: num(f.versionNo),
+    sectionVersionNo: num(f.sectionVersionNo),
+    citationMap: toCitationMap(data),
     citations: f.citations ?? [],
     groundedness: { supported: 0, unsupported: 0, miscited: 0, gaps: 0, tiersRun: [], ...f.groundedness },
     completeness: {
@@ -69,6 +94,7 @@ export function toVerdict(data: unknown): VerdictFrame {
 /** The real adapter over ApiClient.stream(). Unknown event names are ignored (forward compatible). */
 export function httpGenerationStream(api: ApiClient): GenerationStream {
   const open = async (
+    kind: keyof typeof FIRST_BYTE_MS,
     path: RouteTemplate,
     params: Record<string, string> | undefined,
     body: unknown,
@@ -81,6 +107,7 @@ export function httpGenerationStream(api: ApiClient): GenerationStream {
       ...(key ? { idempotencyKey: key } : {}),
       signal,
       idleTimeoutMs: IDLE_TIMEOUT_MS,
+      ...(FIRST_BYTE_MS[kind] ? { firstByteTimeoutMs: FIRST_BYTE_MS[kind] } : {}),
     })
     return (async function* (): AsyncGenerator<StreamEvent> {
       for await (const f of stream) {
@@ -110,10 +137,10 @@ export function httpGenerationStream(api: ApiClient): GenerationStream {
     })()
   }
   return {
-    answer: (b, o) => open('/v1/answers', undefined, b, o.idempotencyKey, o.signal),
-    draft: (b, o) => open('/v1/sections/drafts', undefined, b, o.idempotencyKey, o.signal),
+    answer: (b, o) => open('answer', '/v1/answers', undefined, b, o.idempotencyKey, o.signal),
+    draft: (b, o) => open('draft', '/v1/sections/drafts', undefined, b, o.idempotencyKey, o.signal),
     regenerateSection: (id, ref, b, o) =>
-      open('/v1/artefacts/:id/sections/:ref/regenerate', { id, ref }, b, undefined, o.signal),
+      open('regenerate', '/v1/artefacts/:id/sections/:ref/regenerate', { id, ref }, b, undefined, o.signal),
     async resolveFactConflict(id, ref, b, o) {
       const res = await api.post<{ proceeds?: boolean; flagged_section_ids?: string[] }>(
         '/v1/artefacts/:id/sections/:ref/fact-conflict-resolution',

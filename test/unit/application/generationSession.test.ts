@@ -120,14 +120,37 @@ describe('GenerationSession', () => {
     expect(s.getState()).toMatchObject({ status: 'verified', text: '', textState: 'unavailable' })
   })
 
-  it('never reads A-9 for a regeneration: the verdict carries the artefact version, A-9 wants the section version', async () => {
-    const read = vi.fn(async () => 'x')
-    const replayed = verdict({ replay: true, versionNo: 2 })
+  it('reads A-9 with the section version number, not the artefact version (a second draft)', async () => {
+    const read = vi.fn(async () => 'Stored')
+    const replayed = verdict({ replay: true, versionNo: 1, sectionVersionNo: 2 })
+    const t = new GenerationSession(stub({
+      draft: async () => (async function* (): AsyncGenerator<StreamEvent> { yield { kind: 'verdict', frame: replayed } })(),
+    }), { newKey: () => 'k1', content: { read } })
+    await t.start(DRAFT)
+    expect(read).toHaveBeenLastCalledWith('a1', 'methodology', 2, expect.anything())
+  })
+
+  it('reads A-9 for a replayed regeneration with its own ref and the section number', async () => {
+    const read = vi.fn(async () => 'Stored')
+    const replayed = verdict({ replay: true, versionNo: undefined, sectionVersionNo: 3 })
     const s = new GenerationSession(stub({
       regenerateSection: async () => (async function* (): AsyncGenerator<StreamEvent> { yield { kind: 'verdict', frame: replayed } })(),
     }), { newKey: () => 'k1', content: { read } })
     await s.start(REGEN)
-    expect(s.getState()).toMatchObject({ status: 'verified', text: '', textState: 'unavailable' })
+    expect(read).toHaveBeenCalledWith('a1', 'methodology', 3, expect.anything())
+    expect(s.getState()).toMatchObject({ status: 'verified', text: 'Stored', textState: 'ready' })
+  })
+
+  it('never falls back to the artefact version for A-9: no section number, no read', async () => {
+    const read = vi.fn(async () => 'x')
+    const replayed = verdict({ replay: true, versionNo: 2 })
+    for (const [req, method] of [[REGEN, 'regenerateSection'], [DRAFT, 'draft']] as const) {
+      const s = new GenerationSession(stub({
+        [method]: async () => (async function* (): AsyncGenerator<StreamEvent> { yield { kind: 'verdict', frame: replayed } })(),
+      }), { newKey: () => 'k1', content: { read } })
+      await s.start(req)
+      expect(s.getState()).toMatchObject({ status: 'verified', text: '', textState: 'unavailable' })
+    }
     expect(read).not.toHaveBeenCalled()
   })
 

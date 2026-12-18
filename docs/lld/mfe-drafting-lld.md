@@ -292,7 +292,7 @@ Route templates start at `/v1/…`; the client's base URL is `/api`. The request
 |---|---|---|
 | File | `fixtures/generationStream.ts` | `api/generationStream.http.ts` |
 | Chosen | Flag off (default) | Flag `drafting.ai.live` on, per call |
-| Cases | `normal`, `supported`, `notGraded`, `blocking`, `refusal`, `errorFrame`, `drop`, `degraded`, `clamped`, `factConflict`, `requiredInputMissing`, `quota`, `notPermitted`, `keyConflict`, `overBudget`. A replay of a dropped key yields one `replay` verdict. A regenerate is scripted as `normal` (or `factConflict`) | n/a |
+| Cases | `normal`, `supported`, `notGraded`, `blocking`, `refusal`, `errorFrame`, `drop`, `degraded`, `clamped`, `factConflict`, `secondDraft`, `noCitationMap`, `requiredInputMissing`, `quota`, `notPermitted`, `keyConflict`, `overBudget`. A replay of a dropped key yields one `replay` verdict. A regenerate is scripted as `normal` (or `factConflict`) | n/a |
 | Standalone switch | `?aiCase=<scenario>`, enabled only by `main.tsx` | n/a |
 
 ## 9. Access
