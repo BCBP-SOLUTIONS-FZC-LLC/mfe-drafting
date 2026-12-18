@@ -8,7 +8,7 @@ Section drafting, AI assist, approval/sign, and automated generation remote for 
 
 | Area | State |
 |---|---|
-| Platform SDK, webpack-preset, eslint-plugin | `1.0.0-alpha.12`, exact pins, the version web-shell `0.7.0` is on. The shell must be deployed first |
+| Platform SDK, webpack-preset, eslint-plugin | `1.0.0-alpha.12`, exact pins, the version web-shell `0.8.1` is on (unchanged since `0.7.0`). The shell must be deployed first |
 | Section, approval and generation data | **Fixtures.** There is no drafting API yet (Tender's Section reads are not built). `tenderId`, `tenderSectionRef` and `sectionType` on a section are fixture values |
 | AI streams (Ask AI) | Built behind the `GenerationStream` port. **Fixture adapter by default.** The real adapter (Retrieval & Generation through `ApiClient.stream()`) is used only when the runtime flag `drafting.ai.live` is `true` |
 | Evidence, run and section vocabularies | Follow the R&G contract (evidence tier, eight run statuses, five section states). See [docs/lld](docs/lld/mfe-drafting-lld.md) §6 |
@@ -78,7 +78,7 @@ Ask AI reads three POST streams (R-2 answers, R-3 section drafts, A-6 regenerate
 | Source | `src/infrastructure/fixtures/generationStream.ts`: scripted frames with delays | `src/infrastructure/api/generationStream.http.ts` over `ApiClient.stream()` |
 | Choosing a case | Standalone only: `?aiCase=<scenario>` (see `SCENARIOS`). Inside the shell the URL is ignored | n/a |
 
-Requests are camelCase in the app and snake_case on the wire (`tender_section_ref`, `user_prompt`, `scope.collection_types`, `base_version_id`). The stream follows [LLD §8](docs/lld/mfe-drafting-lld.md#8-the-ai-stream-contract): one stream per Section, an `Idempotency-Key` per intent, replay with the same key after a drop, then the stored text is read with A-9 (the partial text is never shown as verified). Switching a whole environment off remains the shell's kill switch, `remote.drafting.disabled`.
+Requests are camelCase in the app and snake_case on the wire (`tender_section_ref`, `user_prompt`, `scope.collection_types`, `base_version_id`). The stream follows [LLD §8](docs/lld/mfe-drafting-lld.md#8-the-ai-stream-contract): one stream per Section, an `Idempotency-Key` per intent, replay with the same key after a drop, then the stored text is read with A-9 by the verdict's `section_version_no` (the partial text is never shown as verified). R-3 and A-6 wait up to 45 s for the first byte. Switching a whole environment off remains the shell's kill switch, `remote.drafting.disabled`.
 
 ## Access
 

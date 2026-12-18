@@ -8,6 +8,8 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Changed
 
+- Docs name web-shell `0.8.1` as the current shell (SDK still `1.0.0-alpha.12`). Writes still need `0.7.1`+; the quota notice's Buy tokens and Upgrade buttons need `0.8.0`+, which grants `manage:subscription` and `change:plan`.
+
 - R-3 and A-6 pass `firstByteTimeoutMs: 45_000` (R&G's stream deadline is 40 s, above the SDK's 35 s default); R-2 keeps the default.
 - A replayed verdict's text is read with A-9 from the verdict's `section_version_no` (never from the artefact `version_no`), for R-3 and A-6 alike; the A-6 guard is gone. **Until R&G deploys `section_version_no` the read is skipped**, so the verdict has no text to show, on every route. An R-2 answer has no section ref here and stays unread.
 - The verdict maps `citation_map` (marker to chunk id; absent for older versions). Markers stay inert for now. An A-6 verdict with no `version_no` shows "Section version {n}".
