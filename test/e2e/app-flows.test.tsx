@@ -84,7 +84,7 @@ describe('drafting app flows', () => {
   it('tells a member to ask an admin when the AI allowance is used up, with the reset date', async () => {
     renderEmbedded('/drafting/generate/gen-quota')
     expect(await screen.findByText('Token Quota Reached')).toBeInTheDocument()
-    expect(screen.getByText(/Ask your admin to add tokens, or try again on/)).toBeInTheDocument()
+    expect(screen.getByText(/Ask your admin to add tokens, or try again once your allowance resets/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Buy tokens' })).not.toBeInTheDocument()
   })
 
@@ -107,7 +107,7 @@ describe('drafting app flows', () => {
   })
 
   it('reads the reset date from UM-T1 period.end', async () => {
-    const platform = startPlatform({ permissions: ['read:tender'], context: { tenantId: 't-1' } })
+    const platform = startPlatform({ permissions: ['read:tender', 'manage:subscription'], context: { tenantId: 't-1' } })
     mockApi({ 'GET /v1/tenants/:id/usage': () => Response.json({ period: { kind: 'conversion_split', end: '2027-01-15T12:00:00Z' } }) })
     render(
       <platform.Wrapper>
@@ -118,7 +118,7 @@ describe('drafting app flows', () => {
         </MemoryRouter>
       </platform.Wrapper>,
     )
-    expect(await screen.findByText(/try again on January 15, 2027/)).toBeInTheDocument()
+    expect(await screen.findByText(/resume on January 15, 2027/)).toBeInTheDocument()
   })
 
   it('edits a section, then merges a version conflict', async () => {

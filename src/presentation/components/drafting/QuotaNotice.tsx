@@ -21,13 +21,16 @@ const FROM = '?from=ai-quota'
 /**
  * The reset date from Commercial UM-T1 `period.end`. A `conversion_split` period starts mid-month, so the
  * computed UTC month start can be wrong; it stays only as the fallback while loading or if UM-T1 fails.
+ * Members are shown no date at all (they cannot read UM-T1, so a computed one could be wrong).
  */
-function useResetDate(): Date {
+function useResetDate(enabled: boolean): Date {
+  // UM-T1 is for tenant owners and admins only (mfe-billing reply); skip the call for everyone else.
   const tenantId = useSessionContext()?.tenantId
+  const id = enabled ? tenantId : undefined
   const { data } = useApi<{ period?: { end?: string } }>(
     async (api, signal) =>
-      tenantId ? (await api.get<{ period?: { end?: string } }>('/v1/tenants/:id/usage', { params: { id: tenantId }, signal })).data : {},
-    [tenantId],
+      id ? (await api.get<{ period?: { end?: string } }>('/v1/tenants/:id/usage', { params: { id }, signal })).data : {},
+    [id],
   )
   const end = data?.period?.end ? new Date(data.period.end) : undefined
   return end && !Number.isNaN(end.getTime()) ? end : quotaResetsAt()
@@ -42,10 +45,10 @@ export function QuotaNotice() {
   const workspace = useWorkspace()
   const auth = tryGetConfig()?.auth
   const root = auth && workspace?.slug ? `${auth.workspacePathPrefix}${workspace.slug}` : ''
-  const resets = formatDate(useResetDate(), { dateStyle: 'long' })
+  const resets = formatDate(useResetDate(canBuy), { dateStyle: 'long' })
 
   if (!canBuy) {
-    return <p className="m-0 text-sm text-aura-muted">{t('quota.askAdmin', { date: resets })}</p>
+    return <p className="m-0 text-sm text-aura-muted">{t('quota.askAdmin')}</p>
   }
   return (
     <div className="space-y-3 text-sm">

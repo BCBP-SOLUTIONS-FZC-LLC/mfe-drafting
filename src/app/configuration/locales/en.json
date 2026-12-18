@@ -296,7 +296,7 @@
   "askAi.quota": "⚠ AI Credits Exhausted",
   "askAi.paused": "Generation is paused.",
   "quota.owner": "This month's AI allowance is used up. AI requests resume on {date}, or right away if you buy tokens or upgrade.",
-  "quota.askAdmin": "Your workspace has used this month's AI allowance. Ask your admin to add tokens, or try again on {date}.",
+  "quota.askAdmin": "Your workspace has used this month's AI allowance. Ask your admin to add tokens, or try again once your allowance resets.",
   "quota.buyTokens": "Buy tokens",
   "quota.upgrade": "Upgrade plan",
 
