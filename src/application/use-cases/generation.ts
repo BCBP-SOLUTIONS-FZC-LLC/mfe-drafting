@@ -247,7 +247,10 @@ export class GenerationSession {
     // A replayed verdict carries no text, and the partial text from the dropped stream is not the verified
     // text: read the stored version (A-9), and until then offer nothing to insert.
     const req = this.last!.req
-    const ref = req.kind === 'draft' ? req.body.tenderSectionRef : req.kind === 'regenerate' ? req.ref : undefined
+    // A-9 wants the SECTION version number; the verdict's `versionNo` is the ARTEFACT's. They match for a first
+    // draft, but an A-6 regeneration mints a section version and no artefact version, so it is not read until
+    // R&G puts the section number on the verdict (LLM-FE-Q8).
+    const ref = req.kind === 'draft' ? req.body.tenderSectionRef : undefined
     const artefactId = verdict.artefactId
     if (!this.content || !ref || verdict.versionNo === undefined) {
       this.set({ status: 'verified', text: '', textState: 'unavailable', verdict })

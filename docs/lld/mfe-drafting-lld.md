@@ -225,7 +225,7 @@ The shell's `RemoteBoundary` loads the container, calls `get('./App')` and rende
 
 ### 7.4 A dropped stream
 
-The text so far is kept and labelled "Unverified draft". **Check the result** re-sends the same request with the **same key**. R&G answers with one verdict (`replay: true`, no text). The session then reads the stored text with A-9 (draft: the sent `tenderSectionRef`; regenerate: its ref) and only then offers Insert. If the text cannot be read, or the request was an answer (needs A-4, not built), the result is shown with "nothing to insert". A `409` carrying an in-flight generation id means "still generating": back off 2, 4, 8 s up to 30 s.
+The text so far is kept and labelled "Unverified draft". **Check the result** re-sends the same request with the **same key**. R&G answers with one verdict (`replay: true`, no text). The session then reads the stored text with A-9 (R-3 only: the sent `tenderSectionRef`) and only then offers Insert. If the text cannot be read (a `404` counts), or the request was an answer (needs A-4, not built) or a regeneration, the result is shown with "nothing to insert". A regeneration is never read: the verdict's `version_no` is the artefact version, A-9 wants the section version, and an A-6 mints no artefact version. A `409` carrying an in-flight generation id means "still generating": back off 2, 4, 8 s up to 30 s.
 
 ### 7.5 Regenerate and fact conflicts
 
@@ -353,7 +353,7 @@ No tokens are read or stored. The SDK sends the token only to the page's own ori
 | 2 | Confirm the assumed contracts | A-9 response shape (`{content}`), the A-7 path, fact-conflict `choices` as strings, `missed_items` as strings, the `completeness` and `groundedness` field names, the scope chip → `collection_types` map |
 | 3 | Remove the `update:tender` fallback | web-shell granting `use:ai-drafting` |
 | 4 | Tender persistence of Insert / Replace | Tender's draft write carrying `artefact_id` and `artefact_version_id` (LLM-UX-4); today it updates the session fixture |
-| 5 | Replayed answers | A-4 to find the synthetic section, so an R-2 replay can read its text |
+| 5 | Replayed answers and regenerations | A-4 for an R-2 replay. For an A-6 replay, a section version number on the verdict (LLM-FE-Q8) so A-9 can be called with the right number |
 | 6 | "Compare with previous" and the sources page (C9b) | Their screens; the drawer shows the retrieval set id as text |
 | 7 | Citation markers | LLM-FE-Q2: R&G returning the `c-NN` → chunk map. Until then markers stay inert and the verified list is by claim ordinal |
 | 8 | Disclaimer text | LLM-FE-Q9: Tender resolves `disclaimerRef`; only the ref is shown |

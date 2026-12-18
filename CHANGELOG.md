@@ -8,6 +8,7 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Fixed
 
+- A replayed regeneration no longer calls A-9 with the artefact version number (A-9 wants the section version); it shows "nothing to insert" until R&G puts the section version on the verdict.
 - Image: `apk upgrade` on the pinned nginx base so the Trivy gate passes (pcre2, busybox, libtiff, zlib had fixes the base lacked).
 
 ### Added

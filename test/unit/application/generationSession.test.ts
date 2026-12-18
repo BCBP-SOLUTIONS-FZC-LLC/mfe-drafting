@@ -120,6 +120,17 @@ describe('GenerationSession', () => {
     expect(s.getState()).toMatchObject({ status: 'verified', text: '', textState: 'unavailable' })
   })
 
+  it('never reads A-9 for a regeneration: the verdict carries the artefact version, A-9 wants the section version', async () => {
+    const read = vi.fn(async () => 'x')
+    const replayed = verdict({ replay: true, versionNo: 2 })
+    const s = new GenerationSession(stub({
+      regenerateSection: async () => (async function* (): AsyncGenerator<StreamEvent> { yield { kind: 'verdict', frame: replayed } })(),
+    }), { newKey: () => 'k1', content: { read } })
+    await s.start(REGEN)
+    expect(s.getState()).toMatchObject({ status: 'verified', text: '', textState: 'unavailable' })
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('marks the text unavailable when A-9 fails or returns nothing, and loading in between', async () => {
     let release!: (v: string) => void
     const slow: ArtefactContent = { read: () => new Promise((r) => { release = r }) }
