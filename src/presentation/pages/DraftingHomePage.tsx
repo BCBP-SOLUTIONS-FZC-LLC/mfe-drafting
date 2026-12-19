@@ -77,7 +77,7 @@ export default function DraftingHomePage() {
                 <p className="mt-2 text-2xl font-semibold text-aura-text">{primaryJob.progress}%</p>
                 <p className="mt-1 text-xs text-aura-muted">{t(`generation.stage.${primaryJob.currentStage}`)}</p>
                 <div className="mt-3">
-                  <Link to={`${base}/generate/${primaryJob.id}`}>
+                  <Link to={`${base}/tenders/${primaryJob.tenderId ?? 'tender-1'}/generations/${primaryJob.id}`}>
                     <PrimaryButton>{t('home.openDashboard')}</PrimaryButton>
                   </Link>
                 </div>
@@ -86,7 +86,7 @@ export default function DraftingHomePage() {
                     .filter((job) => job.id !== primaryJob.id)
                     .map((job) => (
                       <li key={job.id}>
-                        <Link to={`${base}/generate/${job.id}`} className="text-sm text-aura-primary no-underline">
+                        <Link to={`${base}/tenders/${job.tenderId ?? 'tender-1'}/generations/${job.id}`} className="text-sm text-aura-primary no-underline">
                           {job.title}
                         </Link>
                       </li>

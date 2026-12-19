@@ -163,6 +163,7 @@ const risk: SectionWorkspace = {
 
 const generation: GenerationJob = {
   id: 'gen-tech-1',
+  tenderId: 'tender-1',
   title: 'Technical Proposal Generation',
   status: 'awaiting_outline_approval',
   progress: 72,
@@ -191,6 +192,7 @@ const generation: GenerationJob = {
 
 const pausedGeneration: GenerationJob = {
   id: 'gen-quota',
+  tenderId: 'tender-1',
   title: 'Commercial Schedule Generation',
   status: 'suspended',
   failureReason: 'quota_exhausted',
@@ -213,6 +215,7 @@ const pausedGeneration: GenerationJob = {
 /** A finished run with a gap and a failed section: neither blocks the document. */
 const finishedGeneration: GenerationJob = {
   id: 'gen-finished',
+  tenderId: 'tender-1',
   title: 'Pricing Schedule Generation',
   status: 'complete',
   progress: 100,

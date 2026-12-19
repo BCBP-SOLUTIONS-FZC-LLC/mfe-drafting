@@ -114,6 +114,9 @@ export type RunStage = 'outline' | 'stage1' | 'stage2' | 'coherence' | 'extract'
 
 export type OutlineState = 'none' | 'building' | 'ready' | 'approved' | 'revising'
 
+export const RUN_STAGES = ['outline', 'stage1', 'stage2', 'coherence', 'extract'] as const satisfies readonly RunStage[]
+export const OUTLINE_STATES = ['none', 'building', 'ready', 'approved', 'revising'] as const satisfies readonly OutlineState[]
+
 /** One entry of the pinned Domain Profile's skeleton. The ref is stable; the type names the section type. */
 export type OutlineSection = { ref: string; type: string }
 
@@ -179,6 +182,8 @@ export type DraftingInfo = {
 
 export type GenerationJob = {
   id: string
+  /** The tender the run belongs to: the generation run route is under it (`/tenders/:tenderId/generations/:id`). */
+  tenderId?: string
   title: string
   status: RunStatus
   /** Set when status is failed or suspended (quota_exhausted, tenant_suspended). */
