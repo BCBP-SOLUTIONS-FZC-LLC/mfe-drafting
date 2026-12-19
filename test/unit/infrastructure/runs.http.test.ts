@@ -1,6 +1,6 @@
 import { createApiClient } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
 import { NetworkError, ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
-import { mockApi } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
+import { mockApiAsync } from '../../fixtures/api'
 import { describe, expect, it } from 'vitest'
 import { RUN_FAILURE_REASONS, RUN_STAGES, RUN_STATUSES } from '../../../src/domain/entities/drafting'
 import { httpRuns, toHandle, toRun, toSignal } from '../../../src/infrastructure/api/runs.http'
@@ -111,7 +111,7 @@ describe('the run routes over the SDK client', () => {
       seen.push({ m: r.method, p: new URL(r.url).pathname, body: text ? JSON.parse(text) : undefined, key: r.headers.get('idempotency-key') })
       return Response.json(body, { status })
     }
-    mockApi({
+    mockApiAsync({
       'GET /v1/generations/:id': reply(200, wire()),
       'POST /v1/generations/:id/cancel': reply(202, { ...signal, status: 'cancelled' }),
       'POST /v1/generations/:id/resume': reply(202, signal),
@@ -154,7 +154,7 @@ describe('the run routes over the SDK client', () => {
 
   it('passes problems through by their code', async () => {
     startPlatform()
-    mockApi({
+    mockApiAsync({
       'GET /v1/generations/:id': () => problemResponse(404, 'ARTEFACT_NOT_FOUND'),
       'POST /v1/generations/:id/resume': () => problemResponse(409, 'WORKFLOW_STATE_CONFLICT'),
       'POST /v1/generations/:id/outline/approve': () => problemResponse(409, 'WORKFLOW_STATE_CONFLICT'),

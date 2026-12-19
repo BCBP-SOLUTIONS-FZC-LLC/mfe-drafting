@@ -1,5 +1,6 @@
 import { createApiClient } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
-import { mockApi, mockProblem } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
+import {  mockProblem } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
+import { mockApiAsync } from '../../fixtures/api'
 import { describe, expect, it, vi } from 'vitest'
 import type { Users } from '../../../src/application/ports/users'
 import { UserNames } from '../../../src/application/use-cases/userNames'
@@ -43,7 +44,7 @@ describe('UserNames', () => {
 
   it('does not ask twice for an id already being asked for', async () => {
     let release = () => undefined as void
-    const port: Users = { batch: vi.fn(() => new Promise((r) => { release = () => r({ users: { u1: 'A' }, missing: [] }) })) }
+    const port: Users = { batch: vi.fn(() => new Promise((r) => { release = () => r({ users: { u1: 'A' }, missing: [] }) })) as unknown as Users['batch'] }
     const names = new UserNames(port)
     const first = names.load(['u1'], signal)
     await names.load(['u1'], signal)
@@ -57,7 +58,7 @@ describe('IAM users:batch over the SDK client', () => {
   it('posts the ids and reads display_name, else username, leaving out profiles with neither', async () => {
     startPlatform()
     let seen: { path: string; body: unknown } | undefined
-    mockApi({
+    mockApiAsync({
       'POST /v1/users%3Abatch': async (r) => {
         seen = { path: new URL(r.url).pathname, body: await r.clone().json() }
         return Response.json({ users: [{ id: 'a', display_name: 'Alice' }, { id: 'b', username: 'bob' }, { id: 'c' }, { display_name: 'x' }], missing: ['d'] })
@@ -70,9 +71,9 @@ describe('IAM users:batch over the SDK client', () => {
 
   it('tolerates an empty body, and rejects with the problem on 429', async () => {
     startPlatform()
-    mockApi({ 'POST /v1/users%3Abatch': () => Response.json({}) })
+    mockApiAsync({ 'POST /v1/users%3Abatch': () => Response.json({}) })
     expect(await httpUsers(createApiClient({ mfe: 'drafting' })).batch(['a'], { signal })).toEqual({ users: {}, missing: [] })
-    mockApi({ 'POST /v1/users%3Abatch': () => mockProblem({ status: 429, title: 'Slow down', errorCode: 'RATE_LIMITED' } as never) })
+    mockApiAsync({ 'POST /v1/users%3Abatch': () => mockProblem({ status: 429, title: 'Slow down', errorCode: 'RATE_LIMITED' } as never) })
     await expect(httpUsers(createApiClient({ mfe: 'drafting' })).batch(['a'], { signal })).rejects.toMatchObject({ status: 429 })
   })
 })

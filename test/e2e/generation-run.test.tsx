@@ -401,7 +401,7 @@ describe('C11a outline review', () => {
     open(`${base}/gen-tech-1`, { runs: { ...runs, approveOutline: approve } })
     fireEvent.click(await screen.findByRole('button', { name: 'Approve outline' }))
     expect(await screen.findByText('Building sections…')).toBeInTheDocument()
-    expect(approve.mock.calls[0]![1]).toBe(1)
+    expect((approve.mock.calls as unknown[][])[0]![1]).toBe(1)
     expect(screen.getByRole('button', { name: 'Approve outline' })).toBeDisabled()
   })
 

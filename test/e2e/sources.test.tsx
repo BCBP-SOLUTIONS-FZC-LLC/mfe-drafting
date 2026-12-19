@@ -192,11 +192,12 @@ describe('C9b: why these sources', () => {
   })
 
   it('offers a retry when the read fails on the network, and reads again', async () => {
-    const get = vi.fn().mockRejectedValueOnce(new NetworkError(false, 'r')).mockResolvedValue(FIXTURE_SETS['rs-1']!)
+    const get = vi.fn().mockRejectedValueOnce(new NetworkError(false, 'r')).mockRejectedValueOnce(new NetworkError(false, 'r')).mockResolvedValue(FIXTURE_SETS['rs-1']!)
     mount('/drafting/sources/rs-1', fixture('normal'), { get })
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('The sources were sufficient.')).toBeInTheDocument()
-    expect(get).toHaveBeenCalledTimes(2)
+    // The read's own second attempt, then the user's Retry.
+    expect(get).toHaveBeenCalledTimes(3)
   })
 
   it('says the access check is down, never "no access"', async () => {

@@ -230,7 +230,7 @@ export default function SectionWorkspacePage() {
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
-        <aside className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
+        <aside aria-label={t('workspace.citations')} className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
           {shown.claims.length > 0 || missed > 0 ? (
             <section className="mb-4 space-y-3" aria-label={t('workspace.citations')}>
               <h2 className="m-0 text-sm font-semibold">{t('workspace.citations')}</h2>
@@ -295,7 +295,7 @@ export default function SectionWorkspacePage() {
           </ul>
         </aside>
 
-        <main className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
+        <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
           <article className="flex flex-col gap-6 text-sm leading-6 text-aura-text" style={{ fontFamily: 'Inter, sans-serif', fontSize: 14 }}>
             <h3 className="m-0 text-xl font-semibold">{section.heading}</h3>
             {section.paragraphs.map((paragraph, index) => (
@@ -485,9 +485,9 @@ export default function SectionWorkspacePage() {
               </PrimaryButton>
             </div>
           )}
-        </main>
+        </div>
 
-        <aside className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
+        <aside aria-label={t('section.openComments', { count: openComments.length })} className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
           <h2 className="m-0 text-sm font-semibold text-aura-text">{t('section.openComments', { count: openComments.length })}</h2>
           <ul className="mt-3 m-0 list-none space-y-3 p-0">
             {openComments.map((comment) => (

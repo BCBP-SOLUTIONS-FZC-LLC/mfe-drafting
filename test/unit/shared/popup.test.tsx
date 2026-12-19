@@ -24,7 +24,7 @@ function Popup() {
 
 function EmptyMenu() {
   const panelRef = useRef<HTMLDivElement>(null)
-  useDismiss(true, () => undefined, { panelRef, trigger: '[data-menu]', menu: true })
+  useDismiss(true, () => undefined, { panelRef, trigger: '[data-menu]' })
   return <div ref={panelRef} />
 }
 
@@ -74,7 +74,7 @@ describe('popup hooks', () => {
     }
     function Detached() {
       const panelRef = useRef<HTMLDivElement>(null)
-      useDismiss(true, () => undefined, { panelRef, trigger: '[data-missing]', menu: true })
+      useDismiss(true, () => undefined, { panelRef, trigger: '[data-missing]' })
       return <button type="button" data-missing>Missing</button>
     }
     render(<Trap />)

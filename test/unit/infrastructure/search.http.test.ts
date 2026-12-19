@@ -1,6 +1,6 @@
 import { createApiClient } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
 import { NetworkError, ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
-import { mockApi } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
+import { mockApiAsync } from '../../fixtures/api'
 import { describe, expect, it } from 'vitest'
 import { httpSearch, toSearchResult } from '../../../src/infrastructure/api/search.http'
 import { startPlatform } from '../../fixtures/platform'
@@ -62,7 +62,7 @@ describe('R-1 over the SDK client', () => {
   it('sends a snake_case body with no identity headers and maps a 200', async () => {
     startPlatform()
     let seen: { body: unknown; headers: Headers } | undefined
-    mockApi({
+    mockApiAsync({
       'POST /v1/search': async (req) => {
         seen = { body: await req.json(), headers: req.headers }
         return Response.json(body())
@@ -84,21 +84,21 @@ describe('R-1 over the SDK client', () => {
   it('omits tender_id when there is no tender', async () => {
     startPlatform()
     let sent: unknown
-    mockApi({ 'POST /v1/search': async (req) => ((sent = await req.json()), Response.json(body())) })
+    mockApiAsync({ 'POST /v1/search': async (req) => ((sent = await req.json()), Response.json(body())) })
     await run({ query: 'q', scope: { collectionTypes: ['tenant', 'reference'] } })
     expect(sent).toEqual({ query: 'q', scope: { collection_types: ['tenant', 'reference'] } })
   })
 
   it('treats a 206 as a degraded result', async () => {
     startPlatform()
-    mockApi({ 'POST /v1/search': () => Response.json(body({ verdict: { verdict: 'sufficient', degradation_markers: [{ stage: 'rerank', reason: 'x', applied_fallback: 'fused_order' }] } }), { status: 206 }) })
+    mockApiAsync({ 'POST /v1/search': () => Response.json(body({ verdict: { verdict: 'sufficient', degradation_markers: [{ stage: 'rerank', reason: 'x', applied_fallback: 'fused_order' }] } }), { status: 206 }) })
     expect(await run(REQ)).toMatchObject({ degraded: true, degradationMarkers: [{ stage: 'rerank', appliedFallback: 'fused_order' }] })
   })
 
   it('does not cache: every call reaches R&G', async () => {
     startPlatform()
     let calls = 0
-    mockApi({ 'POST /v1/search': () => (calls += 1, Response.json(body())) })
+    mockApiAsync({ 'POST /v1/search': () => (calls += 1, Response.json(body())) })
     await run(REQ)
     await run(REQ)
     expect(calls).toBe(2)
@@ -111,7 +111,7 @@ describe('R-1 over the SDK client', () => {
     [400, 'VALIDATION_FAILED'],
   ])('keeps %s %s a ProblemError', async (status, errorCode) => {
     startPlatform()
-    mockApi({
+    mockApiAsync({
       'POST /v1/search': () =>
         new Response(JSON.stringify({ type: 'about:blank', title: 'x', status, errorCode }), {
           status,

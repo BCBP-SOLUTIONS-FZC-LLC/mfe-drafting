@@ -1,6 +1,7 @@
 import { createApiClient } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
 import { NetworkError, ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
-import { mockApi, mockProblem, mockSse } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
+import {  mockProblem, mockSse } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
+import { mockApiAsync } from '../../fixtures/api'
 import { describe, expect, it } from 'vitest'
 import type { StreamEvent } from '../../../src/application/ports/generationStream'
 import type { DraftRequest } from '../../../src/domain/entities/generation'
@@ -35,7 +36,7 @@ describe('first-byte timeout', () => {
     const real = api()
     const seen: Record<string, unknown> = {}
     const spy = { ...real, stream: (m: never, path: string, o: Record<string, unknown>) => { seen[path] = o.firstByteTimeoutMs; return real.stream(m, path as never, o) } } as typeof real
-    mockApi({
+    mockApiAsync({
       'POST /v1/answers': () => mockSse([verdictFrame()]),
       'POST /v1/sections/drafts': () => mockSse([verdictFrame()]),
       'POST /v1/artefacts/:id/sections/:ref/regenerate': () => mockSse([verdictFrame()]),
@@ -55,7 +56,7 @@ describe('first-byte timeout', () => {
 
 describe('verdict section number and citation map', () => {
   it('maps section_version_no and citation_map; null versions become undefined', async () => {
-    mockApi({
+    mockApiAsync({
       'POST /v1/artefacts/:id/sections/:ref/regenerate': () =>
         mockSse([verdictFrame({ version_no: null, section_version_no: 3, citation_map: { 'c-07': 'ch_9', 'c-08': 5 } })]),
     })
@@ -65,7 +66,7 @@ describe('verdict section number and citation map', () => {
   })
 
   it('leaves both undefined when R&G has not shipped them', async () => {
-    mockApi({ 'POST /v1/sections/drafts': () => mockSse([verdictFrame({ version_no: 1, citation_map: 'x' })]) })
+    mockApiAsync({ 'POST /v1/sections/drafts': () => mockSse([verdictFrame({ version_no: 1, citation_map: 'x' })]) })
     const [e] = await collect(await stream().draft(BODY, call()))
     expect(e).toMatchObject({ frame: { versionNo: 1, sectionVersionNo: undefined, citationMap: undefined } })
   })
@@ -73,7 +74,7 @@ describe('verdict section number and citation map', () => {
 
 describe('httpGenerationStream', () => {
   it('maps draft and verdict frames to camelCase and ends after the verdict', async () => {
-    mockApi({
+    mockApiAsync({
       'POST /v1/sections/drafts': () =>
         mockSse([{ comment: 'heartbeat' }, draft('Hi ', ['c-01']), draft('there'), verdictFrame(), draft('ignored')]),
     })
@@ -95,7 +96,7 @@ describe('httpGenerationStream', () => {
 
   it('sends the request in snake_case with the idempotency key', async () => {
     let sent: { body: unknown; key: string | null } | undefined
-    mockApi({
+    mockApiAsync({
       'POST /v1/sections/drafts': (req) => {
         sent = { body: undefined, key: req.headers.get('Idempotency-Key') }
         void req.clone().json().then((b) => { sent!.body = b })
@@ -113,7 +114,7 @@ describe('httpGenerationStream', () => {
 
   it('sends A-6 with base_version_id, instruction and review_context in snake_case', async () => {
     let body: unknown
-    mockApi({
+    mockApiAsync({
       'POST /v1/artefacts/:id/sections/:ref/regenerate': async (req) => {
         body = await req.clone().json()
         return mockSse([verdictFrame()])
@@ -125,7 +126,7 @@ describe('httpGenerationStream', () => {
   })
 
   it('fills defaults for sparse frames and ignores unknown events', async () => {
-    mockApi({
+    mockApiAsync({
       'POST /v1/answers': () => mockSse([{ event: 'future', data: '{}' }, { event: 'draft', data: '{}' }, { event: 'verdict', data: '{}' }]),
     })
     const events = await collect(await stream().answer({ question: 'q', scope: { collectionTypes: ['tenant'] }, requestedMode: 'assistance' }, call()))
@@ -135,13 +136,13 @@ describe('httpGenerationStream', () => {
 
   it('reads a fact conflict, with choices as strings or objects', async () => {
     const fc = { conflict_id: 'fc', fact_key: 'k', established_value: 'a', instruction_value: 'b', choices: ['keep_established', { resolution: 'dismiss' }, {}] }
-    mockApi({ 'POST /v1/artefacts/:id/sections/:ref/regenerate': () => mockSse([verdictFrame({ fact_conflict: fc })]) })
+    mockApiAsync({ 'POST /v1/artefacts/:id/sections/:ref/regenerate': () => mockSse([verdictFrame({ fact_conflict: fc })]) })
     const events = await collect(await stream().regenerateSection('a1', 's1', { baseVersionId: 'av' }, { signal: new AbortController().signal }))
     expect(events[0]).toMatchObject({ frame: { factConflict: { conflictId: 'fc', factKey: 'k', choices: ['keep_established', 'dismiss'] } } })
   })
 
   it('reads missed items given as objects, and a fact conflict with no choices', async () => {
-    mockApi({
+    mockApiAsync({
       'POST /v1/answers': () =>
         mockSse([verdictFrame({ completeness: { verdict: 'partial', missed_items: [{ description: 'D' }, { name: 'N' }, { other: 1 }] }, fact_conflict: { conflict_id: 'fc' }, groundedness: { supported: 3 } })]),
     })
@@ -152,35 +153,35 @@ describe('httpGenerationStream', () => {
   })
 
   it('leaves factConflict unset when the verdict has none', async () => {
-    mockApi({ 'POST /v1/answers': () => mockSse([verdictFrame()]) })
+    mockApiAsync({ 'POST /v1/answers': () => mockSse([verdictFrame()]) })
     const events = await collect(await stream().answer({ question: 'q', scope: { collectionTypes: [] }, requestedMode: 'assistance' }, call()))
     expect((events[0] as { frame: { factConflict?: unknown } }).frame.factConflict).toBeUndefined()
   })
 
   it('yields an error frame as a problem and stops', async () => {
     const body = JSON.stringify({ type: 'x', title: 'Down', status: 503, error_code: 'INFERENCE_UNAVAILABLE' })
-    mockApi({ 'POST /v1/answers': () => mockSse([draft('a'), { event: 'error', data: body }]) })
+    mockApiAsync({ 'POST /v1/answers': () => mockSse([draft('a'), { event: 'error', data: body }]) })
     const events = await collect(await stream().answer({ question: 'q', scope: { collectionTypes: [] }, requestedMode: 'assistance' }, call()))
     expect(events[1]).toMatchObject({ kind: 'error', problem: { status: 503 } })
   })
 
   it('treats a malformed frame as a drop without logging its content', async () => {
-    mockApi({ 'POST /v1/sections/drafts': () => mockSse([{ event: 'draft', data: 'not json SECRET' }]) })
+    mockApiAsync({ 'POST /v1/sections/drafts': () => mockSse([{ event: 'draft', data: 'not json SECRET' }]) })
     await expect(collect(await stream().draft(BODY, call()))).rejects.toBeInstanceOf(NetworkError)
   })
 
   it('throws a NetworkError when the stream ends with neither verdict nor error', async () => {
-    mockApi({ 'POST /v1/sections/drafts': () => mockSse([draft('a')]) })
+    mockApiAsync({ 'POST /v1/sections/drafts': () => mockSse([draft('a')]) })
     await expect(collect(await stream().draft(BODY, call()))).rejects.toBeInstanceOf(NetworkError)
   })
 
   it('throws when the connection drops mid-stream', async () => {
-    mockApi({ 'POST /v1/sections/drafts': () => mockSse([draft('a'), draft('b')], { dropAfter: 1 }) })
+    mockApiAsync({ 'POST /v1/sections/drafts': () => mockSse([draft('a'), draft('b')], { dropAfter: 1 }) })
     await expect(collect(await stream().draft(BODY, call()))).rejects.toBeDefined()
   })
 
   it('ends quietly when the caller aborts', async () => {
-    mockApi({ 'POST /v1/sections/drafts': () => mockSse([draft('a')]) })
+    mockApiAsync({ 'POST /v1/sections/drafts': () => mockSse([draft('a')]) })
     const c = new AbortController()
     const events = await stream().draft(BODY, { idempotencyKey: 'k', signal: c.signal })
     c.abort()
@@ -188,19 +189,19 @@ describe('httpGenerationStream', () => {
   })
 
   it('rejects before the first byte with the problem', async () => {
-    mockApi({ 'POST /v1/answers': () => mockProblem({ status: 429, title: 'Quota', errorCode: 'QUOTA_EXHAUSTED' }) })
+    mockApiAsync({ 'POST /v1/answers': () => mockProblem({ status: 429, title: 'Quota', errorCode: 'QUOTA_EXHAUSTED' } as never) })
     await expect(stream().answer({ question: 'q', scope: { collectionTypes: [] }, requestedMode: 'assistance' }, call())).rejects.toBeInstanceOf(ProblemError)
   })
 
   it('regenerates a section with route params and no idempotency key', async () => {
-    mockApi({ 'POST /v1/artefacts/:id/sections/:ref/regenerate': () => mockSse([verdictFrame()]) })
+    mockApiAsync({ 'POST /v1/artefacts/:id/sections/:ref/regenerate': () => mockSse([verdictFrame()]) })
     const events = await collect(await stream().regenerateSection('a1', 's1', { baseVersionId: 'av-1', instruction: 'x' }, { signal: new AbortController().signal }))
     expect(events[0]?.kind).toBe('verdict')
   })
 
   it('resolves a fact conflict (A-7) in snake_case', async () => {
     let body: unknown
-    mockApi({
+    mockApiAsync({
       'POST /v1/artefacts/:id/sections/:ref/fact-conflict-resolution': (req) => {
         void req.clone().json().then((b) => { body = b })
         return Response.json({ proceeds: true, flagged_section_ids: ['s2'] })
@@ -210,7 +211,7 @@ describe('httpGenerationStream', () => {
     expect(out).toEqual({ proceeds: true, flaggedSectionIds: ['s2'] })
     await new Promise((r) => setTimeout(r, 0))
     expect(body).toEqual({ conflict_id: 'fc', resolution: 'update_fact' })
-    mockApi({ 'POST /v1/artefacts/:id/sections/:ref/fact-conflict-resolution': () => Response.json({}) })
+    mockApiAsync({ 'POST /v1/artefacts/:id/sections/:ref/fact-conflict-resolution': () => Response.json({}) })
     await expect(stream().resolveFactConflict('a1', 's1', { conflictId: 'fc', resolution: 'dismiss' }, { signal: new AbortController().signal })).resolves.toEqual({ proceeds: false, flaggedSectionIds: [] })
   })
 
@@ -231,7 +232,7 @@ describe('httpArtefactContent (A-9)', () => {
     ['an unknown shape', () => Response.json({ nope: 1 }), ''],
     ['null', () => Response.json(null), ''],
   ])('reads %s', async (_n, handler, expected) => {
-    mockApi({ [route]: handler })
+    mockApiAsync({ [route]: handler })
     await expect(read()).resolves.toBe(expected)
   })
 })
@@ -239,7 +240,7 @@ describe('httpArtefactContent (A-9)', () => {
 describe('R-2 prior_refinement', () => {
   it('goes on the wire as prior_refinement { refinement_id, action }', async () => {
     let sent: unknown
-    mockApi({ 'POST /v1/answers': async (req) => ((sent = await req.json()), mockSse([verdictFrame()])) })
+    mockApiAsync({ 'POST /v1/answers': async (req) => ((sent = await req.json()), mockSse([verdictFrame()])) })
     await collect(
       await stream().answer(
         { question: 'q', scope: { collectionTypes: ['tenant'] }, requestedMode: 'assistance', priorRefinement: { refinementId: 'rf-1', action: 'edited' } },

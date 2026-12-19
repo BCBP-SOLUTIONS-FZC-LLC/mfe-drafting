@@ -106,7 +106,7 @@ describe('runtime helpers', () => {
     expect(workspaceBasename('/drafting')).toBe('')
     expect(workspaceBasename('/t/acme/drafting')).toBe('/t/acme')
     expect(signInUrl()).toBe('/')
-    startPlatform({ config: { auth: { signInUrl: 'http://localhost:5001/' } } })
+    startPlatform({ config: { auth: { signInUrl: 'http://localhost:5001/' } } as never })
     expect(signInUrl()).toBe('http://localhost:5001')
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
     goToSignIn()
