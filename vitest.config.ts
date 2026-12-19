@@ -12,6 +12,9 @@ export default defineConfig({
     },
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
+    // test/smoke runs against a served image or deployment (`npm run test-smoke`, vitest.smoke.config.ts) and
+    // test/browser is Playwright's (`npm run test-browser`): neither is part of `npm test`.
+    exclude: ['test/smoke/**', 'test/browser/**', 'node_modules/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],

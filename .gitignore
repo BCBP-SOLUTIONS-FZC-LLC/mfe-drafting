@@ -4,3 +4,8 @@ coverage/
 *.log
 
 dist/
+
+# Real-browser suite (Playwright)
+test-results/
+playwright-report/
+test/browser/.build/
