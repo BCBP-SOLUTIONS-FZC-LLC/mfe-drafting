@@ -30,6 +30,7 @@ import type { Search } from '../../application/ports/search'
 import { httpSearch } from '../../infrastructure/api/search.http'
 import { fixtureSearch } from '../../infrastructure/fixtures/search'
 import type { GenerationStream } from '../../application/ports/generationStream'
+import { noSectionEvents, type SectionEvents } from '../../application/ports/sectionEvents'
 import type { DraftingRepository } from '../../domain/repositories'
 import { httpArtefactContent, httpGenerationStream } from '../../infrastructure/api/generationStream.http'
 import {
@@ -57,6 +58,8 @@ export type Infrastructure = {
   retrievalSets: RetrievalSets
   /** R-1: search, never cached. R&G when `drafting.ai.live` is on, the fixture otherwise. */
   search: Search
+  /** Gateway events about new versions of a Section (workspace "A newer AI version exists"): a no-op until the run slice wires them. */
+  sectionEvents: SectionEvents
 }
 
 /** Platform runtime flag, off unless an environment turns it on once R&G is deployed with a Model Gateway. */
@@ -90,6 +93,7 @@ export function defaultInfrastructure(): Infrastructure {
     users: { batch: (...a) => (aiLive() ? httpUsers(liveClient()) : fixtureUsers()).batch(...a) },
     retrievalSets: { get: (id, o) => (aiLive() ? httpRetrievalSets(liveClient()) : fixtureRetrievalSets()).get(id, o) },
     search: { run: (req, o) => (aiLive() ? httpSearch(liveClient()) : fixtureSearch()).run(req, o) },
+    sectionEvents: noSectionEvents,
   }
 }
 
@@ -116,5 +120,6 @@ export function createDependencies(overrides: Partial<Infrastructure> = {}): Dep
     sources: new RetrievalSetCache(infra.retrievalSets),
     search: infra.search,
     session: infra.drafting,
+    sectionEvents: infra.sectionEvents,
   }
 }

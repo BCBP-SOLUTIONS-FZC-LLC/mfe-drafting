@@ -11,6 +11,8 @@ export interface DraftingRepository {
   listSections(o: LoadOptions): Promise<readonly SectionSummary[]>
   getSection(id: string, o: LoadOptions): Promise<SectionWorkspace | null>
   listJobs(o: LoadOptions): Promise<readonly GenerationJob[]>
+  /** Lookup by Tender's own identifiers (route `tenders/:tenderId/sections/:sectionRef`). */
+  getSectionByRef(tenderId: string, sectionRef: string, o: LoadOptions): Promise<SectionWorkspace | null>
   getJob(id: string, o: LoadOptions): Promise<GenerationJob | null>
   getApproval(id: string, o: LoadOptions): Promise<ApprovalRecord | null>
   getInfo(o: LoadOptions): Promise<DraftingInfo>
@@ -18,6 +20,7 @@ export interface DraftingRepository {
   /** Synchronous session read, so a write can repaint without blanking the page. */
   currentSections(): readonly SectionSummary[]
   currentSection(id: string): SectionWorkspace | null
+  currentSectionByRef(tenderId: string, sectionRef: string): SectionWorkspace | null
   currentJobs(): readonly GenerationJob[]
   currentJob(id: string): GenerationJob | null
   currentApproval(id: string): ApprovalRecord | null

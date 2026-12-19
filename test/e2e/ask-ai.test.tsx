@@ -43,7 +43,7 @@ describe('Ask AI streams', () => {
     expect(screen.getByText('Claim 3: unsupported')).toBeInTheDocument()
     expect(screen.getByText('Claim 2: citation corrected')).toBeInTheDocument()
     expect(screen.getByText('Describe the transition plan')).toBeInTheDocument()
-    expect(screen.getByText('Completeness: partial')).toBeInTheDocument()
+    expect(screen.getByText('Some required points missed')).toBeInTheDocument()
     expect(screen.getByText('Version 1')).toBeInTheDocument()
     expect(screen.getByText('Sources searched: set rs-1')).toBeInTheDocument()
     fireEvent.click(insertBtn())
@@ -70,16 +70,16 @@ describe('Ask AI streams', () => {
     mount(fixture('supported', 20))
     fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    await waitFor(() => expect(screen.getAllByRole('status')[0]).toHaveTextContent('not verified yet'))
+    const dialog = () => within(screen.getByRole('dialog'))
+    await waitFor(() => expect(dialog().getAllByRole('status')[0]).toHaveTextContent('not verified yet'))
     await screen.findByText('Supported')
-    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Verified')
+    expect(dialog().getAllByRole('status')[0]).toHaveTextContent('Verified')
   })
 
   it('answers a question without needing section context', async () => {
     mount(fixture('supported'))
     fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
-    fireEvent.click(screen.getByRole('radio', { name: 'Ask Question' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Tender Document' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Answer a question about this tender' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     expect(await screen.findByText('Supported')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
@@ -95,10 +95,12 @@ describe('Ask AI streams', () => {
     expect(screen.getByText('Enter an instruction.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled()
     fireEvent.change(box, { target: { value: 'Improve' } })
-    for (const name of ['Tender Document', 'Company History', 'Reference Library']) fireEvent.click(screen.getByRole('checkbox', { name }))
-    expect(screen.getByText('Choose at least one source to search.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('radio', { name: 'Ask Question' }))
+    // This tender's documents are always searched for a Section, so unchecking the others never empties the scope.
+    for (const name of ['Company history', 'Reference library']) fireEvent.click(screen.getByRole('checkbox', { name }))
+    expect(screen.getByRole('checkbox', { name: "This tender's documents" })).toBeDisabled()
+    expect(screen.queryByText('Choose at least one source to search.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('radio', { name: 'Answer a question about this tender' }))
     expect(box).toHaveAttribute('maxlength', '4000')
   })
 
@@ -119,7 +121,7 @@ describe('Ask AI streams', () => {
 
   it('shows a refusal with its reason, and Rephrase returns to the form', async () => {
     await generate('refusal')
-    expect(await screen.findByText('No answer: there was not enough evidence.')).toBeInTheDocument()
+    expect(await screen.findByText("There isn't enough in the sources to answer this")).toBeInTheDocument()
     expect(screen.getByText('Reason: insufficient_evidence')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Rephrase' }))
     expect(screen.getByRole('textbox', { name: 'Instruction' })).toHaveValue('Improve methodology')
@@ -150,13 +152,14 @@ describe('Ask AI streams', () => {
 
   it('shows degradation, the disclaimer, a clamped grade and a fact conflict', async () => {
     await generate('degraded')
-    expect(await screen.findByText(/lexical_only/)).toBeInTheDocument()
+    expect(await screen.findByText('Ran with reduced quality')).toBeInTheDocument()
+    expect(screen.getByText('Searched by exact words only (meaning-based search was unavailable)')).toBeInTheDocument()
     expect(screen.getByText('A disclaimer applies to this text (disc-legal-1).')).toBeInTheDocument()
   })
 
   it('shows a clamped verdict', async () => {
     await generate('clamped')
-    expect(await screen.findByText('The grade was capped because evidence was limited.')).toBeInTheDocument()
+    expect(await screen.findByText('Generated in assisted mode: profile_not_validated')).toBeInTheDocument()
   })
 
   it('resolves a fact conflict: update flags other sections, dismiss closes it', async () => {
@@ -188,7 +191,7 @@ describe('Ask AI streams', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Regenerate Section' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
-    expect(await screen.findByText('Someone already resolved this conflict.')).toBeInTheDocument()
+    expect(await screen.findByText('Already resolved')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(await screen.findByText('The conflict could not be resolved. Try again.')).toBeInTheDocument()
   })
@@ -196,9 +199,9 @@ describe('Ask AI streams', () => {
   it.each([
     ['quota', '⚠ AI Credits Exhausted'],
     ['requiredInputMissing', 'Required input is missing: project_manager.'],
-    ['notPermitted', 'You are not permitted to generate here.'],
+    ['notPermitted', /AI drafting isn't available for this section/],
     ['keyConflict', 'This request is still generating. Try again shortly.'],
-    ['overBudget', 'The instruction is too long. Shorten it and try again.'],
+    ['overBudget', 'Your text is too long. Shorten it and try again.'],
   ] as const)('shows a refusal before the first byte: %s', async (scenario, message) => {
     await generate(scenario)
     expect(await screen.findByText(message)).toBeInTheDocument()
@@ -221,12 +224,12 @@ describe('Ask AI streams', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Instruction' }), { target: { value: 'Shorter' } })
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('The instruction is too long. Shorten it and try again.')).toBeInTheDocument()
+    expect(await screen.findByText('Your text is too long. Shorten it and try again.')).toBeInTheDocument()
   })
 
   it.each([
     ['no response', () => Promise.reject(new Error('offline')), 'No response from the server. Check your connection and try again.'],
-    ['an unknown problem', () => Promise.reject(new ProblemError({ type: 'x', title: 'Something odd', status: 500, extensions: {} })), 'Something odd'],
+    ['an unknown problem', () => Promise.reject(new ProblemError({ type: 'x', title: 'Something odd', status: 500, extensions: {} })), 'Something went wrong on our side. Try again.'],
     ['missing roles with no list', () => Promise.reject(new ProblemError({ type: 'x', title: 'T', status: 422, errorCode: 'REQUIRED_INPUT_MISSING', extensions: {} })), 'Required input is missing: —.'],
   ] as const)('explains a failed start: %s', async (_name, fail, message) => {
     mount({ ...fixture('normal'), draft: fail })
@@ -261,7 +264,7 @@ describe('the requests the drawer sends', () => {
     const { port, calls } = capture()
     mount(port, '/drafting/sections/sec-methodology')
     fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Reference Library' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reference library' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]).toEqual({
@@ -273,17 +276,17 @@ describe('the requests the drawer sends', () => {
     })
   })
 
-  it('sends a question with no tender when the tender source is unchecked', async () => {
+  it('sends a question with the tender id and collection types, never collection ids', async () => {
     const { port, calls } = capture()
     mount(port)
     fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
-    fireEvent.click(screen.getByRole('radio', { name: 'Ask Question' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Tender Document' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Answer a question about this tender' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Company history' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]).toEqual({
       kind: 'answer',
-      body: { question: 'Improve methodology', scope: { collectionTypes: ['tenant', 'reference'] }, requestedMode: 'assistance' },
+      body: { question: 'Improve methodology', scope: { tenderId: 'tender-1', collectionTypes: ['tender', 'reference'] }, requestedMode: 'assistance' },
     })
   })
 
@@ -297,7 +300,7 @@ describe('the requests the drawer sends', () => {
       </DependenciesProvider>,
     )
     expect(screen.getAllByRole('radio').map((r) => r.getAttribute('type'))).toHaveLength(1)
-    expect(screen.getByRole('radio', { name: 'Ask Question' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Answer a question about this tender' })).toBeChecked()
     rerender(
       <DependenciesProvider value={deps}>
         <AskAiDrawer open target={target} onClose={() => undefined} onInsert={() => undefined} />
@@ -361,14 +364,14 @@ describe('sparse verdicts and stored text', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Insert As Draft' }))
-    expect(insert).toHaveBeenCalledWith(expect.stringContaining('delivery model'), 'insert', { artefactId: 'art-1', artefactVersionId: 'av-1' })
+    expect(insert).toHaveBeenCalledWith(expect.stringContaining('delivery model'), 'insert', { artefactId: 'art-1', artefactVersionId: 'av-1' }, expect.objectContaining({ artefactId: 'art-1' }))
   })
 
   it('shows a refusal that names no reason and no source set', async () => {
     mount(sparse({ ...base, evidenceTier: 'INSUFFICIENT', refusal: { reason: '' } }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    expect(await screen.findByText('No answer: there was not enough evidence.')).toBeInTheDocument()
+    expect(await screen.findByText("There isn't enough in the sources to answer this")).toBeInTheDocument()
     expect(screen.queryByText(/Sources searched/)).not.toBeInTheDocument()
   })
 

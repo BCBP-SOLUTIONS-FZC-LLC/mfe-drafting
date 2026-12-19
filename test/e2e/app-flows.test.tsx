@@ -130,8 +130,10 @@ describe('drafting app flows', () => {
     expect(screen.getAllByText('Information requested.').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Ignore For Now' }))
     expect(screen.getByText('Gap ignored for now.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
-    expect(screen.getByText('Regeneration queued.')).toBeInTheDocument()
+    // Regenerate now opens the Ask AI drawer on the regeneration (A-6); the fixture queue-a-paragraph stub is gone.
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate with instruction' }))
+    expect(screen.getByRole('dialog', { name: 'AI Assistant' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     fireEvent.click(screen.getByRole('button', { name: 'Submit For Review' }))
     expect(screen.getByText('Submitted for review.')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Reply' })[0]!)

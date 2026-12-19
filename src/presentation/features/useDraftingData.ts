@@ -39,6 +39,17 @@ export function useSection(sectionId: string) {
   )
 }
 
+/** The Section by Tender's own identifiers: the route `tenders/:tenderId/sections/:sectionRef`. */
+export function useSectionByRef(tenderId: string, sectionRef: string) {
+  const { useCases } = useDependencies()
+  return useLive(
+    'section',
+    (signal) => useCases.getSection.byRef(tenderId, sectionRef, { signal }),
+    () => useCases.getSection.currentByRef(tenderId, sectionRef),
+    [tenderId, sectionRef],
+  )
+}
+
 export function useGeneration(jobId: string) {
   const { useCases } = useDependencies()
   return useLive('generation', (signal) => useCases.getJob.execute(jobId, { signal }), () => useCases.getJob.current(jobId), [jobId])
