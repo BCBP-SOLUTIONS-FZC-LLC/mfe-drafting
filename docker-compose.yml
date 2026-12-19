@@ -1,0 +1,106 @@
+# The production image behind a local gateway (Envoy), as in a deployed workspace: one origin for the page and /api.
+#
+#   export NODE_AUTH_TOKEN=$(gh auth token)      # read:packages; a BuildKit secret, never in a layer
+#   docker compose up --build -d
+#   curl http://127.0.0.1:18084/healthz          # ok
+#   # The smoke suite checks the image alone (it expects nginx's 404 for /api and /otel, which the gateway answers
+#   # differently): CI runs it with `bash .github/scripts/smoke-tests.sh` against the built image.
+#   docker compose down
+#
+# Open http://127.0.0.1:18084/drafting for the standalone page (fixture data; the AI flag is off). web-shell loads the
+# remote from http://127.0.0.1:18084/remoteEntry.js (name `drafting`, container __platform_mfe_drafting).
+#
+# The gateway (dev/envoy/envoy.yaml) sends /api/* to a mock Retrieval & Generation (scripts/mock-rg-api.mjs, service
+# `mock-rg`), answers /otel/* with 204 (no collector here) and everything else to the image. The page runs with
+# `drafting.ai.live` on (config/runtime.compose.json), so it reads the mock through the real adapters. The mock's
+# AI cases are chosen by what you type: "quota", "missing", "error", "drop", "refuse", "supported", "conflict".
+# To use a real R&G instead, point the `rg` cluster in dev/envoy/envoy.yaml at it and drop `mock-rg`.
+#
+# Nothing environment-specific is baked into the image: the runtime config below is mounted over the image's default,
+# as each deployed environment does. Edit config/runtime.local.json to point `auth.signInUrl` elsewhere or to turn
+# the real AI adapter on (`flags["drafting.ai.live"]: true`, which also needs Retrieval & Generation behind /api).
+name: mfe-drafting
+
+services:
+  # The local gateway: Envoy in front of the image, on the host port the page and web-shell use.
+  gateway:
+    image: envoyproxy/envoy:v1.34.1
+    command: ['-c', '/etc/envoy/envoy.yaml']
+    ports:
+      # Loopback only: this is a demo stack with fixture data.
+      - '127.0.0.1:${DRAFTING_PORT:-18084}:8080'
+    volumes:
+      - ./dev/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    depends_on:
+      drafting:
+        condition: service_healthy
+      mock-rg:
+        condition: service_healthy
+    # Not root: the image's entrypoint chowns /dev/stdout as root, which fails with every capability dropped.
+    user: '101:101'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # Stands in for Retrieval & Generation (scripts/mock-rg-api.mjs): runs, artefacts, sources, search and the AI streams
+  # on the fixtures' ids, in memory, behind the gateway and not published on the host. No authentication.
+  mock-rg:
+    image: node:26-alpine
+    working_dir: /app
+    command: ['node', 'scripts/mock-rg-api.mjs']
+    environment:
+      PORT: '8099'
+    volumes:
+      - ./scripts/mock-rg-api.mjs:/app/scripts/mock-rg-api.mjs:ro
+    read_only: true
+    user: 'node'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O - http://127.0.0.1:8099/api/healthz | grep -q ok']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  drafting:
+    image: mfe-drafting:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BUILD_VERSION: ${BUILD_VERSION:-local}
+      secrets:
+        - npm_token
+    # Not published: the gateway is the only way in.
+    volumes:
+      # The same as config/runtime.local.json with `drafting.ai.live` on: the page reads the mock R&G through the gateway.
+      - ./config/runtime.compose.json:/usr/share/nginx/html/config/runtime.json:ro
+    # The image runs as uid 101 with nothing to write.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O - http://127.0.0.1:8080/healthz | grep -q ok']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+secrets:
+  npm_token:
+    environment: NODE_AUTH_TOKEN
