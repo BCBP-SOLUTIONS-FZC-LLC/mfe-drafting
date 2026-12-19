@@ -4,6 +4,7 @@ import type { GenerationStream } from '../application/ports/generationStream'
 import type { ArtefactReader } from '../application/use-cases/artefacts'
 import type { UserNames } from '../application/use-cases/userNames'
 import type { RetrievalSetCache } from '../application/use-cases/retrievalSets'
+import type { OutlineCatalogue, RunEvents, Runs } from '../application/ports/runs'
 import type { DraftingTelemetry } from '../application/ports/telemetry'
 import type {
   ApproveOutlineUseCase,
@@ -47,6 +48,12 @@ export type Dependencies = {
   /** R-5 sets, kept for the session. */
   sources: RetrievalSetCache
   session: DraftingSession
+  /** W-2 to W-7 and A-5: a long-form generation run. */
+  runs: Runs
+  /** Gateway events for a run; an enhancement, polling is the baseline. */
+  runEvents: RunEvents
+  /** Tender's section-type labels and Deliverable skeleton (fixture until Tender has an API). */
+  outlineCatalogue: OutlineCatalogue
 }
 
 const DependenciesContext = createContext<Dependencies | null>(null)

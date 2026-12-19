@@ -26,6 +26,11 @@ import type { RetrievalSets } from '../../application/ports/retrievalSets'
 import { RetrievalSetCache } from '../../application/use-cases/retrievalSets'
 import { httpRetrievalSets } from '../../infrastructure/api/retrievalSets.http'
 import { fixtureRetrievalSets } from '../../infrastructure/fixtures/retrievalSets'
+import type { OutlineCatalogue, RunEvents, Runs } from '../../application/ports/runs'
+import { httpRunEvents } from '../../infrastructure/api/runEvents.http'
+import { httpRuns } from '../../infrastructure/api/runs.http'
+import { switchedRunEvents } from '../../infrastructure/fixtures/runEvents'
+import { fixtureOutlineCatalogue, fixtureRuns } from '../../infrastructure/fixtures/runs'
 import type { GenerationStream } from '../../application/ports/generationStream'
 import type { DraftingRepository } from '../../domain/repositories'
 import { httpArtefactContent, httpGenerationStream } from '../../infrastructure/api/generationStream.http'
@@ -52,6 +57,12 @@ export type Infrastructure = {
   users: Users
   /** R-5: the sources behind a verdict, from R&G when `drafting.ai.live` is on, the fixture otherwise. */
   retrievalSets: RetrievalSets
+  /** W-2 to W-7 and A-5 (a long-form run): R&G when `drafting.ai.live` is on, the fixture otherwise. */
+  runs: Runs
+  /** The Workflow Stream Gateway for a run: only when `drafting.ai.live` AND `drafting.run.events` are on (the forwarder is off today). */
+  runEvents: RunEvents
+  /** Tender's section-type labels and Deliverable skeleton for the outline editor: a fixture until Tender has an API. */
+  outlineCatalogue: OutlineCatalogue
 }
 
 /** Platform runtime flag, off unless an environment turns it on once R&G is deployed with a Model Gateway. */
@@ -59,7 +70,24 @@ const aiLive = () => getFlag('drafting.ai.live', false)
 let liveApi: ReturnType<typeof createApiClient> | undefined
 const liveClient = () => (liveApi ??= createApiClient({ mfe: 'drafting' }))
 
+/** Second flag for the live run events; off until Platform's forwarder routes R&G's events to the gateway (LLM-FE-Q14). */
+const runEventsOn = () => aiLive() && getFlag('drafting.run.events', false)
+
 const pickArtefacts = (): Artefacts => (aiLive() ? httpArtefacts(liveClient()) : fixtureArtefacts())
+
+/** One fixture instance per composition (its runs change when acted on); the live adapter is built on use. */
+function switchedRuns(): Runs {
+  const fixture = fixtureRuns()
+  const pick = () => (aiLive() ? httpRuns(liveClient()) : fixture)
+  return {
+    get: (...a) => pick().get(...a),
+    cancel: (...a) => pick().cancel(...a),
+    resume: (...a) => pick().resume(...a),
+    approveOutline: (...a) => pick().approveOutline(...a),
+    reviseOutline: (...a) => pick().reviseOutline(...a),
+    regenerateDocument: (...a) => pick().regenerateDocument(...a),
+  }
+}
 
 export function defaultInfrastructure(): Infrastructure {
   return {
@@ -84,6 +112,9 @@ export function defaultInfrastructure(): Infrastructure {
     },
     users: { batch: (...a) => (aiLive() ? httpUsers(liveClient()) : fixtureUsers()).batch(...a) },
     retrievalSets: { get: (id, o) => (aiLive() ? httpRetrievalSets(liveClient()) : fixtureRetrievalSets()).get(id, o) },
+    runs: switchedRuns(),
+    runEvents: switchedRunEvents(() => httpRunEvents(liveClient()), runEventsOn),
+    outlineCatalogue: fixtureOutlineCatalogue(),
   }
 }
 
@@ -109,5 +140,8 @@ export function createDependencies(overrides: Partial<Infrastructure> = {}): Dep
     userNames: new UserNames(infra.users),
     sources: new RetrievalSetCache(infra.retrievalSets),
     session: infra.drafting,
+    runs: infra.runs,
+    runEvents: infra.runEvents,
+    outlineCatalogue: infra.outlineCatalogue,
   }
 }

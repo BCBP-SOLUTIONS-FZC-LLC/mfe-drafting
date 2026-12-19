@@ -70,20 +70,20 @@ describe('drafting app flows', () => {
 
   it('runs generation outline approval flow', async () => {
     renderEmbedded('/drafting/generate/gen-tech-1')
-    expect(await screen.findByText(/Awaiting Outline Approval|Overall Progress|Generation Paused/)).toBeInTheDocument()
-    const approve = screen.queryByRole('button', { name: 'Approve' })
-    if (approve) {
-      fireEvent.click(approve)
-      expect(screen.getByText(/Outline approved/)).toBeInTheDocument()
-    }
-    fireEvent.click(screen.getByRole('link', { name: /Commercial Schedule Generation/ }))
-    expect(await screen.findByText('Generation Paused')).toBeInTheDocument()
-    expect(screen.getByText('Token Quota Reached')).toBeInTheDocument()
+    expect(await screen.findByText(/Outline ready for review \(expires/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve outline' }))
+    expect(await screen.findByText('Generating — 0 of 5 sections')).toBeInTheDocument()
+  })
+
+  it('opens the paused run from the overview', async () => {
+    renderEmbedded('/drafting')
+    fireEvent.click(await screen.findByRole('link', { name: /Commercial Schedule Generation/ }))
+    expect(await screen.findByText('Paused — token quota used up')).toBeInTheDocument()
   })
 
   it('tells a member to ask an admin when the AI allowance is used up, with the reset date', async () => {
     renderEmbedded('/drafting/generate/gen-quota')
-    expect(await screen.findByText('Token Quota Reached')).toBeInTheDocument()
+    expect(await screen.findByText('Paused — token quota used up')).toBeInTheDocument()
     expect(screen.getByText(/Ask your admin to add tokens, or try again once your allowance resets/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Buy tokens' })).not.toBeInTheDocument()
   })
@@ -240,12 +240,12 @@ describe('drafting app flows', () => {
     expect(await screen.findByText(/· signed/)).toBeInTheDocument()
   })
 
-  it('names a finished generation job and a section that has no progress yet', async () => {
-    renderWithSession(new FinishedGeneration(), '/drafting/generate/gen-tech-1')
-    expect(await screen.findByRole('link', { name: 'Finished Generation (Complete — unapproved)' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: 'Finished Generation (Complete — unapproved)' }))
-    expect(await screen.findByText('Closed Section')).toBeInTheDocument()
-    expect(screen.getByText('Progress 0%')).toBeInTheDocument()
+  it('links a job with no tender of its own to the fixture tender, and says so when R&G has no such run', async () => {
+    renderWithSession(new FinishedGeneration(), '/drafting')
+    const link = await screen.findByRole('link', { name: 'Finished Generation' })
+    expect(link).toHaveAttribute('href', '/drafting/tenders/tender-1/generations/gen-done')
+    fireEvent.click(link)
+    expect(await screen.findByText("This AI content isn't available to you.")).toBeInTheDocument()
   })
 
   it('uses the first remaining job when the primary one is gone, and an empty session', async () => {
@@ -291,12 +291,7 @@ describe('drafting app flows', () => {
     expect(screen.getByRole('button', { name: 'Approve & Sign' })).toBeDisabled()
   })
 
-  it('hides other jobs when the session has one, and blocks writes without use:ai-drafting', async () => {
-    const oneJob = renderWithSession(new OnlyOneJob(), '/drafting/generate/gen-tech-1')
-    expect(await screen.findByText(/Awaiting Outline Approval/)).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Commercial Schedule Generation/ })).not.toBeInTheDocument()
-    oneJob.unmount()
-
+  it('blocks writes without use:ai-drafting', async () => {
     startPlatform({ permissions: ['read:tender'] })
     const approve = renderEmbedded('/drafting/approve/apr-tech-1')
     expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
@@ -306,6 +301,7 @@ describe('drafting app flows', () => {
 
     const generation = renderEmbedded('/drafting/generate/gen-tech-1')
     expect(await screen.findByText("You can view this workspace. AI drafting isn't available to your role.")).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Approve outline' })).toBeDisabled()
     generation.unmount()
 
     const section = renderEmbedded('/drafting/sections/sec-exec')
@@ -369,12 +365,6 @@ class UnavailableSignature extends FixtureDraftingRepository {
   override currentApproval(id: string) {
     const record = super.currentApproval(id)
     return record ? { ...record, signatureAvailable: false } : record
-  }
-}
-
-class OnlyOneJob extends FixtureDraftingRepository {
-  override currentJobs() {
-    return super.currentJobs().filter((job) => job.id === 'gen-tech-1')
   }
 }
 
