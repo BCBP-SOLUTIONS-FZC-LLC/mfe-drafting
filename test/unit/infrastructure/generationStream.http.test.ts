@@ -222,3 +222,17 @@ describe('httpArtefactContent (A-9)', () => {
     await expect(read()).resolves.toBe(expected)
   })
 })
+
+describe('R-2 prior_refinement', () => {
+  it('goes on the wire as prior_refinement { refinement_id, action }', async () => {
+    let sent: unknown
+    mockApi({ 'POST /v1/answers': async (req) => ((sent = await req.json()), mockSse([verdictFrame()])) })
+    await collect(
+      await stream().answer(
+        { question: 'q', scope: { collectionTypes: ['tenant'] }, requestedMode: 'assistance', priorRefinement: { refinementId: 'rf-1', action: 'edited' } },
+        call(),
+      ),
+    )
+    expect(sent).toMatchObject({ prior_refinement: { refinement_id: 'rf-1', action: 'edited' } })
+  })
+})

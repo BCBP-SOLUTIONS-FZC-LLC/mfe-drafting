@@ -4,6 +4,7 @@ import type { GenerationStream } from '../application/ports/generationStream'
 import type { ArtefactReader } from '../application/use-cases/artefacts'
 import type { UserNames } from '../application/use-cases/userNames'
 import type { RetrievalSetCache } from '../application/use-cases/retrievalSets'
+import type { Search } from '../application/ports/search'
 import type { DraftingTelemetry } from '../application/ports/telemetry'
 import type {
   ApproveOutlineUseCase,
@@ -46,6 +47,8 @@ export type Dependencies = {
   userNames: UserNames
   /** R-5 sets, kept for the session. */
   sources: RetrievalSetCache
+  /** R-1 search. Never cached. */
+  search: Search
   session: DraftingSession
 }
 

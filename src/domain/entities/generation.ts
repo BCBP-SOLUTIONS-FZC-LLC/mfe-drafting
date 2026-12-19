@@ -66,8 +66,11 @@ export type CollectionType = 'tender' | 'tenant' | 'reference'
 
 export type Scope = { tenderId?: string; collectionTypes: readonly CollectionType[] }
 
+/** What the user did with the previous query refinement (R-1, R-2 `prior_refinement`). */
+export type PriorRefinement = { refinementId: string; action: 'accepted' | 'edited' | 'discarded' }
+
 /** R-2 `POST /v1/answers`. `question` is at most 4,000 characters. */
-export type AnswerRequest = { question: string; scope: Scope; requestedMode: 'assistance' }
+export type AnswerRequest = { question: string; scope: Scope; requestedMode: 'assistance'; priorRefinement?: PriorRefinement }
 
 /** R-3 `POST /v1/sections/drafts`. `userPrompt` is at most 8,000 characters. */
 export type DraftRequest = {

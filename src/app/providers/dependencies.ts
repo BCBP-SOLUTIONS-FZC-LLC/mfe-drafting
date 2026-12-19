@@ -26,6 +26,9 @@ import type { RetrievalSets } from '../../application/ports/retrievalSets'
 import { RetrievalSetCache } from '../../application/use-cases/retrievalSets'
 import { httpRetrievalSets } from '../../infrastructure/api/retrievalSets.http'
 import { fixtureRetrievalSets } from '../../infrastructure/fixtures/retrievalSets'
+import type { Search } from '../../application/ports/search'
+import { httpSearch } from '../../infrastructure/api/search.http'
+import { fixtureSearch } from '../../infrastructure/fixtures/search'
 import type { GenerationStream } from '../../application/ports/generationStream'
 import type { DraftingRepository } from '../../domain/repositories'
 import { httpArtefactContent, httpGenerationStream } from '../../infrastructure/api/generationStream.http'
@@ -52,6 +55,8 @@ export type Infrastructure = {
   users: Users
   /** R-5: the sources behind a verdict, from R&G when `drafting.ai.live` is on, the fixture otherwise. */
   retrievalSets: RetrievalSets
+  /** R-1: search, never cached. R&G when `drafting.ai.live` is on, the fixture otherwise. */
+  search: Search
 }
 
 /** Platform runtime flag, off unless an environment turns it on once R&G is deployed with a Model Gateway. */
@@ -84,6 +89,7 @@ export function defaultInfrastructure(): Infrastructure {
     },
     users: { batch: (...a) => (aiLive() ? httpUsers(liveClient()) : fixtureUsers()).batch(...a) },
     retrievalSets: { get: (id, o) => (aiLive() ? httpRetrievalSets(liveClient()) : fixtureRetrievalSets()).get(id, o) },
+    search: { run: (req, o) => (aiLive() ? httpSearch(liveClient()) : fixtureSearch()).run(req, o) },
   }
 }
 
@@ -108,6 +114,7 @@ export function createDependencies(overrides: Partial<Infrastructure> = {}): Dep
     stored: new ArtefactReader(infra.artefactReads),
     userNames: new UserNames(infra.users),
     sources: new RetrievalSetCache(infra.retrievalSets),
+    search: infra.search,
     session: infra.drafting,
   }
 }

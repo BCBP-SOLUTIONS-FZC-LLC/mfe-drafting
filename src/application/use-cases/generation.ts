@@ -40,6 +40,8 @@ export type GenerationState =
 export type SessionOptions = {
   /** Reads a replayed verdict's text (A-9). Without it a replayed result has no text. */
   content?: ArtefactContent
+  /** Finds the ref of an R-2 answer's one section (A-4 `items[0].section_id`), so a replayed answer can be read with A-9. */
+  answerRef?: (artefactId: string, o: { signal: AbortSignal }) => Promise<string | undefined>
   /** Waits before each re-send of a replay that met "still generating". Total wait is capped by maxWaitMs. */
   backoffMs?: readonly number[]
   maxWaitMs?: number
@@ -60,6 +62,7 @@ export class GenerationSession {
   private run = 0
   private readonly port: GenerationStream
   private readonly content: ArtefactContent | undefined
+  private readonly answerRef: SessionOptions['answerRef']
   private readonly onFinished: SessionOptions['onFinished']
   private readonly backoff: readonly number[]
   private readonly maxWait: number
@@ -68,6 +71,7 @@ export class GenerationSession {
   constructor(port: GenerationStream, o: SessionOptions = {}) {
     this.port = port
     this.content = o.content
+    this.answerRef = o.answerRef
     this.onFinished = o.onFinished
     this.backoff = o.backoffMs ?? [2000, 4000, 8000]
     this.maxWait = o.maxWaitMs ?? 30_000
@@ -249,12 +253,12 @@ export class GenerationSession {
     const req = this.last!.req
     // A-9 wants the SECTION version number, `sectionVersionNo`. The verdict's `versionNo` is the artefact's and
     // counts separately, so it is never used here (LLM-FE-Q8). Until R&G sends the field the read is skipped.
-    // The ref is the tender section's for R-3 and A-6's own; an R-2 answer has none here (its synthetic section
-    // id comes from A-4, which this remote does not call).
-    const ref = req.kind === 'draft' ? req.body.tenderSectionRef : req.kind === 'regenerate' ? req.ref : undefined
+    // The ref is the tender section's for R-3 and A-6's own; an R-2 answer's is its synthetic section id, from A-4
+    // (`answerRef`), when the owner can ask for it.
+    const known = req.kind === 'draft' ? req.body.tenderSectionRef : req.kind === 'regenerate' ? req.ref : undefined
     const sectionNo = verdict.sectionVersionNo
     const artefactId = verdict.artefactId
-    if (!this.content || !ref || sectionNo === undefined) {
+    if (!this.content || sectionNo === undefined || (!known && !(req.kind === 'answer' && this.answerRef))) {
       this.set({ status: 'verified', text: '', textState: 'unavailable', verdict })
       this.report('verified')
       return
@@ -263,7 +267,8 @@ export class GenerationSession {
     const controller = new AbortController()
     this.controller = controller
     try {
-      const stored = await this.content.read(artefactId, ref, sectionNo, { signal: controller.signal })
+      const ref = known ?? (await this.answerRef!(artefactId, { signal: controller.signal }))
+      const stored = ref ? await this.content.read(artefactId, ref, sectionNo, { signal: controller.signal }) : ''
       if (run !== this.run) return
       this.controller = null
       this.set(stored ? { status: 'verified', text: stored, textState: 'ready', verdict } : { status: 'verified', text: '', textState: 'unavailable', verdict })
