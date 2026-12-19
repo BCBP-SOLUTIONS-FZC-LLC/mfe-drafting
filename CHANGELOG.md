@@ -6,6 +6,16 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ## [Unreleased]
 
+### Added
+
+- LLM screens from the LLM Product and Screen Spec v0.6.1 and `llm_swagger/`, all on fixture adapters until `drafting.ai.live` is on:
+  - **C18 Ask and search** at `/drafting/ask` and `/drafting/tenders/:tenderId/ask`: R-2 answers with badge-first verdicts, refusal card, clickable citations, in-memory history and "Copy with citations"; R-1 search with degraded (206), insufficient and refinement (`prior_refinement`) states.
+  - **C9c Generated versions and evidence** at `/drafting/tenders/:tenderId/sections/:sectionRef/versions`: A-2 list, A-3 detail, A-9 text with a word diff against the previous section version. **C10** shows the evidence roll-up (lowest section named; any Not graded section makes it Not graded).
+  - **C9 Section workspace and C9a drawer** now at `/drafting/tenders/:tenderId/sections/:sectionRef` (the old `sections/:sectionId` redirects): evidence header from A-3, "Drafted by AI", flagged and archived states, "A newer AI version exists", regenerate with `review_context`, fact-conflict dialog (A-7), Extract hidden, counters and scope chips that send collection types.
+  - **C11 Generation run and C11a Outline review** at `/drafting/tenders/:tenderId/generations/:generationId` (the old `generate/:jobId` redirects): W-2 polling (5 s / 30 s), W-3/W-4/W-5/W-7 and A-5 actions, Workflow Stream Gateway events behind the new flag `drafting.run.events` (default off; the `llm.<Type>` prefix is assumed, LLM-FE-Q14).
+  - Shared: artefact reads A-1 to A-4 and A-9 with a session cache, IAM `users:batch` display names (sent as `/users%3Abatch`, as mfe-admin does), one error table keyed on `errorCode` with "Copy details", and the evidence badge (fraction popover), quality, eligibility and refusal components. Messages are split into one catalog per screen group.
+- Still blocked on Tender (no Swagger): Section and Deliverable reads, the Section draft write, comments, Domain Profile labels and outline skeletons, "Start again" (W-1) and the C8 pre-flight. These stay on the fixture repository.
+
 ### Changed
 
 - Docs name web-shell `0.8.1` as the current shell (SDK still `1.0.0-alpha.12`). Writes still need `0.7.1`+; the quota notice's Buy tokens and Upgrade buttons need `0.8.0`+, which grants `manage:subscription` and `change:plan`.
