@@ -18,7 +18,8 @@ const rows = [
   ['OWASP Dependency-Check (CVSS ≥ 7)', 'validate-dependencies'],
   ['Image build + Dockerfile lint', 'build-image'],
   ['Trivy CVE scan', 'trivy'],
-  ['Smoke tests', 'smoke'],
+  ['Smoke tests (image + test/smoke)', 'smoke'],
+  ['Browser tests (Chromium · Firefox · WebKit)', 'browser'],
 ];
 
 const table = rows

@@ -41,7 +41,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
 
       # @bcbp-solutions-fzc-llc/webpack-preset comes from GitHub Packages (.npmrc). This repository
@@ -69,3 +69,6 @@ jobs:
 
       - name: Typecheck and production build
         run: npm run build
+
+      - name: Bundle size budget
+        run: npm run -s budget

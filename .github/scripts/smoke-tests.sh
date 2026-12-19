@@ -157,6 +157,13 @@ for header in "X-Content-Type-Options: nosniff" "Access-Control-Allow-Origin: *"
 done
 echo "::endgroup::"
 
+echo "::group::Smoke suite (test/smoke)"
+if ! SMOKE_BASE_URL="http://127.0.0.1:${PORT}" SMOKE_MODE=image npm run -s test-smoke; then
+  echo "::error file=test/smoke/deployment.test.ts,title=Smoke suite::The served image failed the smoke suite (see the log above)"
+  exit 1
+fi
+echo "::endgroup::"
+
 {
   echo "### Smoke test results"
   echo "- ✅ Startup gate: \`/healthz\`, \`/\`, and \`/remoteEntry.js\` returned 200"

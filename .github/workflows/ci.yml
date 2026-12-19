@@ -6,13 +6,16 @@
 #   build-image ────────┤──► trivy ──────┐
 #                       │   smoke ───────┤──► pr-summary (PR events only)
 #                       └────────────────┤──► push       (push events only, needs quality too)
+#   browser ────────────────────────────┤  (test/browser; gates push)
 #   validate-quality ───────────────────┤
 #   validate-dependencies (OWASP) ──────┘
 #
 # build-image lints the Dockerfile (Hadolint + .dockerignore check) as its
 # first steps, before the expensive build — a lint failure never starts the
 # build, and there's no separate lint-dockerfile job to pay a job-minute for.
-# validate-test runs the typecheck and production build and gates trivy/smoke.
+# validate-test runs the typecheck, the production build and the bundle budget, and gates trivy/smoke/browser.
+# smoke runs the shell checks and the smoke suite (test/smoke) against the built image.
+# browser runs the production build in Chromium, Firefox and WebKit (test/browser) in Playwright's image.
 # validate-quality gates push/release only (audit + supply-chain checks).
 # validate-dependencies (OWASP Dependency-Check, CVSS >= 7) gates push/release too.
 # pr-summary posts a status table on pull_request events (skipped if upstream jobs fail).
@@ -232,10 +235,11 @@ jobs:
           build-args: |
             BUILD_VERSION=${{ github.sha }}
 
+      # The smoke suite (test/smoke) runs from the checkout against the container.
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
 
       - name: Install dependencies (for the smoke suite)
@@ -246,10 +250,60 @@ jobs:
       - name: Smoke tests
         run: bash .github/scripts/smoke-tests.sh
 
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    needs: [validate-test]
+    timeout-minutes: 20
+    # Playwright's image for the exact @playwright/test version: browsers, their system libraries and Node
+    # preinstalled, so nothing comes from apt. Bump the tag and digest with @playwright/test (the check below fails
+    # when they drift). Same image as mfe-tender.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:6e3fb709361521eb27161606e6da6d2674e5e89fa16516cb37d6fdd91372273d
+      options: --user 1001
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the image has this @playwright/test's browsers
+        run: |
+          missing=$(npx --no-install playwright install --dry-run chromium firefox webkit \
+            | awk '/Install location:/ {print $3}' | while read -r dir; do [ -d "${dir}" ] || echo "${dir}"; done)
+          if [ -n "${missing}" ]; then
+            echo "::error file=.github/workflows/ci.yml,title=Playwright image::The job container lacks ${missing//$'\n'/, } for @playwright/test $(npx --no-install playwright --version); bump the image tag and digest with it"
+            exit 1
+          fi
+          echo "  ✔  $(npx --no-install playwright --version): every browser is in the image"
+
+      - name: Production build
+        run: npm run build
+
+      - name: Browser tests
+        run: npm run -s test-browser
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: playwright-report-${{ github.sha }}
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
   pr-summary:
     name: PR summary
     runs-on: ubuntu-latest
-    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke, browser]
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     permissions:
@@ -276,7 +330,7 @@ jobs:
   push:
     name: Push image → GHCR
     runs-on: ubuntu-latest
-    needs: [validate-test, trivy, smoke, validate-quality, validate-dependencies]
+    needs: [validate-test, trivy, smoke, validate-quality, validate-dependencies, browser]
     if: github.event_name == 'push'
     timeout-minutes: 25
     permissions:
