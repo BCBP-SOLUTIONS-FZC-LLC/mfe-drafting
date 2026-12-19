@@ -80,7 +80,13 @@ export type DraftRequest = {
 }
 
 /** A-6 `POST /v1/artefacts/{id}/sections/{ref}/regenerate`. `baseVersionId` is the optimistic lock. */
-export type RegenerateRequest = { baseVersionId: string; instruction?: string }
+export type RegenerateRequest = { baseVersionId: string; instruction?: string; reviewContext?: ReviewContext }
+
+/**
+ * A-6 `review_context`: the reviewer's open comments, as prompt input for that request only (REGEN-3). The swagger
+ * types it as a free object (`additionalProperties: true`); the shape is provisional (LLD OQ-68, LLM-FE-Q1).
+ */
+export type ReviewContext = { comments: readonly { author: string; body: string; at?: string }[] }
 
 export const MAX_QUESTION = 4000
 export const MAX_PROMPT = 8000
@@ -93,6 +99,8 @@ export type SectionTarget = {
   /** The artefact behind the version shown, when the Section already holds AI text (enables Regenerate). */
   artefactId?: string
   baseVersionId?: string
+  /** The Section's current text, quoted by "Improve with instruction" when it has no artefact version (R-3). */
+  currentText?: string
 }
 
 /** The provenance Tender stores with an accepted AI version (LLM-UX-4). */

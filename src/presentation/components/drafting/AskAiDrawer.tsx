@@ -1,24 +1,31 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
-import type { ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
-import type { GenerationRequest } from '../../../application/use-cases/generation'
+import { NetworkError, type ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
+import type { GenerationRequest, GenerationState } from '../../../application/use-cases/generation'
+import type { SectionEligibility } from '../../../domain/entities/drafting'
+import { claimChunks } from '../../../domain/rules/citations'
+import { buildImprovePrompt, hasNul } from '../../../domain/rules/improve'
 import {
   MAX_PROMPT,
   MAX_QUESTION,
   type AiProvenance,
   type CollectionType,
   type FactResolution,
+  type ReviewContext,
   type SectionTarget,
-  type VerdictCitation,
   type VerdictFrame,
 } from '../../../domain/entities/generation'
 import { APP_ID } from '../../../shared/constants/app'
 import { useDismiss } from '../../../shared/hooks/useDismiss'
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
+import { describeProblem } from '../../features/problemMessages'
 import { useGenerationSession } from '../../features/useGenerationSession'
+import { CompletenessLine, EligibilityNotice, EvidenceBadge, QualityNotice, RefusalCard } from './Evidence'
+import { ProblemNotice } from './ProblemNotice'
 import { QuotaNotice } from './QuotaNotice'
 import { SourcePanel } from './SourcePanel'
-import { EvidenceTierBadge, PrimaryButton, SecondaryButton } from './ui'
+import { PrimaryButton, SecondaryButton } from './ui'
 
 const SCOPES = ['tender', 'history', 'library'] as const
 const COLLECTION: Record<(typeof SCOPES)[number], CollectionType> = { tender: 'tender', history: 'tenant', library: 'reference' }
@@ -28,30 +35,44 @@ const MARKER = /(\[c-\d+\])/g
 /** What the open source panel is for: a marker in the text, or a claim in the verified list. */
 type OpenSource = { kind: 'marker'; marker: string } | { kind: 'claim'; ordinal: number }
 
-const KNOWN_FAILURES = [
-  'GENERATION_NOT_PERMITTED',
-  'IDEMPOTENCY_KEY_CONFLICT',
-  'USER_INPUT_OVER_BUDGET',
-  'TENDER_CLOSED',
-  'OPTIMISTIC_LOCK_CONFLICT',
-]
-
 export type InsertMode = 'insert' | 'replace'
+
+export type DrawerAction = 'draft' | 'improve' | 'question' | 'regenerate'
 
 type Props = {
   open: boolean
   canWrite?: boolean
-  /** The Section the AI works on. Without it only "Ask Question" is offered. */
+  /** The Section the AI works on. Without it only "Answer a question" is offered. */
   target?: SectionTarget
+  /** The entry selected when the drawer opens (the page's "Regenerate with instruction" opens on `regenerate`). */
+  initialAction?: DrawerAction
+  /** Tender's eligibility of the Section: NOT_GENERATABLE leaves only the question entry and no Insert. */
+  eligibility?: SectionEligibility
+  /** G4 drafting preference, shown read-only. */
+  draftingPreference?: string
+  /** A-6 `review_context`, sent with a regeneration when a reviewer opened the Section. */
+  reviewContext?: ReviewContext
   onClose: () => void
-  onInsert: (text: string, mode: InsertMode, provenance: AiProvenance) => void
+  onInsert: (text: string, mode: InsertMode, provenance: AiProvenance, verdict: VerdictFrame) => void
+  /** The stream's status, so the page can say "Generating…" or "Unverified draft". */
+  onStatus?: (status: GenerationState['status']) => void
+  /** A 409 TENDER_CLOSED before the first byte: the page turns read-only. */
+  onTenderClosed?: () => void
+  /** "Reload" after a 409 OPTIMISTIC_LOCK_CONFLICT. */
+  onReload?: () => void
 }
 
-function listOf(value: unknown): string {
-  return Array.isArray(value) ? value.join(', ') : ''
-}
-
-function FailedStart({ problem, onRetry }: { problem?: ProblemError; onRetry: () => void }) {
+function FailedStart({
+  problem,
+  tenderId,
+  onRetry,
+  onReload,
+}: {
+  problem?: ProblemError
+  tenderId?: string
+  onRetry: () => void
+  onReload?: () => void
+}) {
   const t = useT(APP_ID)
   const code = problem?.errorCode
   if (code === 'QUOTA_EXHAUSTED') {
@@ -63,19 +84,13 @@ function FailedStart({ problem, onRetry }: { problem?: ProblemError; onRetry: ()
       </div>
     )
   }
-  const message = !problem
-    ? t('askAi.failed.noResponse')
-    : code === 'REQUIRED_INPUT_MISSING'
-      ? t('askAi.failed.REQUIRED_INPUT_MISSING', { roles: listOf(problem.extensions.missingRoles) || '—' })
-      : code && KNOWN_FAILURES.includes(code)
-        ? t(`askAi.failed.${code}`)
-        : problem.title
+  const error = problem ?? new NetworkError(false, '')
+  const action = describeProblem(error).action
   return (
-    <div className="space-y-3 text-sm" role="alert">
-      <p className="m-0 font-semibold text-red-700">{t('askAi.failed')}</p>
-      <p className="m-0 text-aura-muted">{message}</p>
-      <SecondaryButton onClick={onRetry}>{t('askAi.tryAgain')}</SecondaryButton>
-    </div>
+    <ProblemNotice error={error} tenderId={tenderId} onRetry={onRetry} onReload={onReload}>
+      {/* A refusal that is not retryable by itself still lets the user send the request again (a new intent). */}
+      {action !== 'retry' ? <SecondaryButton onClick={onRetry}>{t('askAi.tryAgain')}</SecondaryButton> : null}
+    </ProblemNotice>
   )
 }
 
@@ -88,16 +103,36 @@ function Row({ label, value }: { label: string; value: string | number }) {
   )
 }
 
-export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }: Props) {
+export function AskAiDrawer({
+  open,
+  canWrite = true,
+  target,
+  initialAction,
+  eligibility,
+  draftingPreference,
+  reviewContext,
+  onClose,
+  onInsert,
+  onStatus,
+  onTenderClosed,
+  onReload,
+}: Props) {
   const t = useT(APP_ID)
   const { session, state } = useGenerationSession()
   const canRegenerate = Boolean(target?.artefactId && target.baseVersionId)
-  const actions = [...(target ? (['draft', 'improve'] as const) : []), 'question' as const, ...(canRegenerate ? (['regenerate'] as const) : [])]
-  const [action, setAction] = useState<'draft' | 'improve' | 'question' | 'regenerate'>(target ? 'draft' : 'question')
+  const notGeneratable = eligibility === 'NOT_GENERATABLE'
+  // Extract a table is not offered (LLM-FE-Q12). A Section that cannot be generated keeps only the question.
+  const actions: DrawerAction[] =
+    target && !notGeneratable
+      ? ['draft', 'improve', 'question', ...(canRegenerate ? (['regenerate'] as const) : [])]
+      : ['question']
+  const [picked, setAction] = useState<DrawerAction>(initialAction ?? (target ? 'draft' : 'question'))
+  const action = actions.includes(picked) ? picked : actions[0]!
   const [instruction, setInstruction] = useState(() => t('askAi.instructionDefault'))
   const [scope, setScope] = useState({ tender: true, history: true, library: true })
   const [acknowledged, setAcknowledged] = useState(false)
   const [conflictNote, setConflictNote] = useState<string | null>(null)
+  const [flaggedIds, setFlaggedIds] = useState<readonly string[]>([])
   const [openSource, setOpenSource] = useState<OpenSource | null>(null)
   const panelRef = useRef<HTMLElement>(null)
   const close = useCallback(() => {
@@ -109,40 +144,63 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
+    if (open && initialAction) setAction(initialAction)
     if (!open) {
       session.reset()
       setAcknowledged(false)
       setConflictNote(null)
+      setFlaggedIds([])
       setOpenSource(null)
     }
   }
 
+  const status = state.status
+  const failedCode = state.status === 'failed-before-start' ? state.problem?.errorCode : undefined
+  useEffect(() => {
+    onStatus?.(status)
+  }, [status, onStatus])
+  useEffect(() => {
+    if (failedCode === 'TENDER_CLOSED') onTenderClosed?.()
+  }, [failedCode, onTenderClosed])
+
   if (!open) return null
 
-  const types = SCOPES.filter((key) => scope[key]).map((key) => COLLECTION[key])
+  // "This tender's documents" is always on for a Section and absent without one; the others are the user's choice.
+  const types: CollectionType[] = [
+    ...(target ? (['tender'] as const) : []),
+    ...(['history', 'library'] as const).filter((key) => scope[key]).map((key) => COLLECTION[key]),
+  ]
   const trimmed = instruction.trim()
   const limit = action === 'question' ? MAX_QUESTION : MAX_PROMPT
-  // Regenerate takes an optional instruction and no scope; everything else needs both.
-  const problemWithForm =
-    action !== 'regenerate' && types.length === 0
+  // Improve on a Section that holds AI text is a regeneration (A-6); without AI text it is a draft (R-3) that quotes the text.
+  const viaRegenerate = action === 'regenerate' || (action === 'improve' && canRegenerate)
+  const improve = action === 'improve' && !canRegenerate ? buildImprovePrompt(trimmed, target?.currentText ?? '') : null
+  // A regeneration takes an optional instruction and no scope; everything else needs both.
+  const problemWithForm = hasNul(instruction)
+    ? t('workspace.nul')
+    : !viaRegenerate && types.length === 0
       ? t('askAi.noScope')
       : action !== 'regenerate' && !trimmed
         ? t('askAi.needInstruction')
         : null
 
   function request(): GenerationRequest {
-    const scopeBody = { ...(target && scope.tender ? { tenderId: target.tenderId } : {}), collectionTypes: types }
+    const scopeBody = { ...(target ? { tenderId: target.tenderId } : {}), collectionTypes: types }
     if (action === 'question') {
       return { kind: 'answer', body: { question: trimmed, scope: scopeBody, requestedMode: 'assistance' } }
     }
     // Draft, improve and regenerate are offered only when the drawer has a Section target.
     const target_ = target!
-    if (action === 'regenerate') {
+    if (viaRegenerate) {
       return {
         kind: 'regenerate',
         artefactId: target_.artefactId!,
         ref: target_.tenderSectionRef,
-        body: { baseVersionId: target_.baseVersionId!, ...(trimmed ? { instruction: trimmed } : {}) },
+        body: {
+          baseVersionId: target_.baseVersionId!,
+          ...(trimmed ? { instruction: trimmed } : {}),
+          ...(reviewContext ? { reviewContext } : {}),
+        },
       }
     }
     return {
@@ -151,7 +209,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
         tenderId: target_.tenderId,
         tenderSectionRef: target_.tenderSectionRef,
         sectionType: target_.sectionType,
-        userPrompt: trimmed,
+        userPrompt: improve ? improve.prompt : trimmed,
         scope: { tenderId: target_.tenderId, collectionTypes: types },
         requestedMode: 'assistance',
       },
@@ -162,6 +220,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
     const req = request()
     setAcknowledged(false)
     setConflictNote(null)
+    setFlaggedIds([])
     setOpenSource(null)
     void session.start(req)
   }
@@ -172,16 +231,20 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
       setConflictNote(
         out.flaggedSectionIds.length > 0 ? t('askAi.factConflict.flagged', { n: out.flaggedSectionIds.length }) : null,
       )
+      setFlaggedIds(out.flaggedSectionIds)
     } else {
+      setFlaggedIds([])
+      const code = out.problem?.errorCode
       setConflictNote(
-        out.problem?.errorCode === 'WORKFLOW_STATE_CONFLICT'
-          ? t('askAi.factConflict.WORKFLOW_STATE_CONFLICT')
-          : t('askAi.factConflict.failed'),
+        code === 'WORKFLOW_STATE_CONFLICT'
+          ? t('workspace.conflict.resolved')
+          : code === 'FACT_CONFLICT_NOT_FOUND'
+            ? t('problem.FACT_CONFLICT_NOT_FOUND')
+            : t('askAi.factConflict.failed'),
       )
     }
   }
 
-  const status = state.status
   const text = 'text' in state ? state.text : ''
   const streaming = status === 'connecting' || status === 'blocking' || status === 'phase1'
   const announce = streaming
@@ -191,13 +254,6 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
       : status === 'unverified'
         ? t('askAi.status.unverified')
         : ''
-
-  /** An unsupported or gap claim has no source; a miscited one opens the corrected chunks, if R&G named any. */
-  function claimChunks(c: VerdictCitation): { ids: readonly string[]; corrected: boolean } {
-    const corrected = c.outcome === 'miscited' && (c.correctedChunkIds?.length ?? 0) > 0
-    const ids = c.outcome === 'unsupported' || c.outcome === 'gap' ? [] : corrected ? c.correctedChunkIds! : c.citedChunkIds
-    return { ids, corrected }
-  }
 
   /** Markers are buttons only after the verdict and only with R&G's map (GEN-1); otherwise they stay plain text. */
   function renderMarked(value: string, v: VerdictFrame) {
@@ -254,15 +310,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
           <Row label={t('askAi.miscited')} value={v.groundedness.miscited} />
           <Row label={t('askAi.gaps')} value={v.groundedness.gaps} />
         </dl>
-        <p className="m-0 text-xs text-aura-muted">{t('askAi.completenessVerdict', { verdict: v.completeness.verdict })}</p>
-        {v.completeness.missedItems.length > 0 ? (
-          <div>
-            <p className="m-0 mb-1 text-xs font-semibold uppercase text-aura-muted">{t('askAi.missedItems')}</p>
-            <ul className="m-0 ps-4">
-              {v.completeness.missedItems.map((item) => <li key={item}>{item}</li>)}
-            </ul>
-          </div>
-        ) : null}
+        <CompletenessLine verdict={v.completeness.verdict} missedItems={v.completeness.missedItems} />
         {v.citations.length > 0 ? (
           <div>
             <p className="m-0 mb-1 text-xs font-semibold uppercase text-aura-muted">{t('askAi.citations')}</p>
@@ -322,9 +370,13 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
                 {actions.map((item) => (
                   <label key={item} className="mb-1 flex items-center gap-2">
                     <input type="radio" name="ai-action" checked={action === item} onChange={() => setAction(item)} />
-                    {t(`askAi.${item}`)}
+                    {t(`workspace.entry.${item}`)}
                   </label>
                 ))}
+                {draftingPreference ? (
+                  /* ASSUMED: G4's value is a fixture until the IAM profile read is wired. */
+                  <p className="m-0 mt-2 text-xs text-aura-muted">{t('workspace.preference', { value: draftingPreference })}</p>
+                ) : null}
               </div>
               <label className="block text-xs font-semibold uppercase text-aura-muted">
                 {t('askAi.instruction')}
@@ -336,17 +388,24 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
                   rows={3}
                 />
               </label>
-              {action !== 'regenerate' ? (
+              <p className="m-0 text-end text-xs text-aura-muted" data-testid="prompt-counter">
+                {t('workspace.counter', { count: instruction.length.toLocaleString('en-US'), limit: limit.toLocaleString('en-US') })}
+              </p>
+              {improve && target?.currentText?.trim() ? (
+                <p className="m-0 text-xs text-aura-muted">{improve.quoted ? t('workspace.improve.quoted') : t('workspace.improve.notQuoted')}</p>
+              ) : null}
+              {!viaRegenerate ? (
                 <div>
                   <p className="m-0 mb-2 text-xs font-semibold uppercase text-aura-muted">{t('askAi.scope')}</p>
-                  {SCOPES.map((key) => (
+                  {SCOPES.filter((key) => key !== 'tender' || target).map((key) => (
                     <label key={key} className="mb-1 flex items-center gap-2">
                       <input
                         type="checkbox"
-                        checked={scope[key]}
+                        checked={key === 'tender' ? true : scope[key]}
+                        disabled={key === 'tender'}
                         onChange={(e) => setScope((v) => ({ ...v, [key]: e.target.checked }))}
                       />
-                      {t(`askAi.scope.${key}`)}
+                      {t(`workspace.scope.${key}`)}
                     </label>
                   ))}
                 </div>
@@ -361,7 +420,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
           {streaming ? (
             <div className="space-y-3 text-sm">
               <p className="m-0 font-medium text-cyan-700">
-                {status === 'connecting' ? t('askAi.connecting') : t('askAi.generating')}
+                {status === 'phase1' ? t('askAi.generating') : t('workspace.retrieving')}
               </p>
               {status === 'phase1' ? (
                 <>
@@ -384,18 +443,14 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
           {state.status === 'verified' ? (
             <div className="space-y-3 text-sm">
               {/* Badge first, then text (LLM-UX-1). */}
-              <EvidenceTierBadge tier={state.verdict.evidenceTier} />
+              <EvidenceBadge tier={state.verdict.evidenceTier} groundedness={state.verdict.groundedness} />
               {state.verdict.versionNo !== undefined ? (
                 <p className="m-0 text-xs text-aura-muted">{t('askAi.version', { n: state.verdict.versionNo })}</p>
               ) : state.verdict.sectionVersionNo !== undefined ? (
                 <p className="m-0 text-xs text-aura-muted">{t('askAi.sectionVersion', { n: state.verdict.sectionVersionNo })}</p>
               ) : null}
-              {state.verdict.eligibility.clamped ? <p className="m-0 text-xs text-aura-muted">{t('askAi.clamped')}</p> : null}
-              {state.verdict.degradationMarkers.map((m) => (
-                <p key={`${m.stage}-${m.reason}`} className="m-0 text-xs text-amber-800">
-                  {t('askAi.degraded', { stage: m.stage, fallback: m.appliedFallback })}
-                </p>
-              ))}
+              <EligibilityNotice clamped={state.verdict.eligibility.clamped} clampReason={state.verdict.eligibility.clampReason} />
+              <QualityNotice markers={state.verdict.degradationMarkers} />
               {state.verdict.disclaimerRef ? (
                 <p className="m-0 text-xs text-aura-muted">{t('askAi.disclaimer', { ref: state.verdict.disclaimerRef })}</p>
               ) : null}
@@ -418,6 +473,11 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
                 </div>
               ) : null}
               {conflictNote ? <p className="m-0 text-xs" role="status">{conflictNote}</p> : null}
+              {flaggedIds.length > 0 ? (
+                <ul className="m-0 ps-4 text-xs" aria-label={t('workspace.conflict.flaggedList')}>
+                  {flaggedIds.map((id) => <li key={id}>{id}</li>)}
+                </ul>
+              ) : null}
               {state.textState === 'loading' ? <p className="m-0 text-aura-muted">{t('askAi.textLoading')}</p> : null}
               {state.textState === 'unavailable' ? <p className="m-0 text-aura-muted">{t('askAi.textUnavailable')}</p> : null}
               {text ? <p className="m-0 whitespace-pre-wrap leading-6">{renderMarked(text, state.verdict)}</p> : null}
@@ -440,12 +500,17 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
                   return (
                     <PrimaryButton
                       key={mode}
-                      disabled={!canWrite || state.textState !== 'ready' || !text || (weak && !acknowledged)}
+                      disabled={!canWrite || notGeneratable || state.textState !== 'ready' || !text || (weak && !acknowledged)}
                       onClick={() => {
-                        onInsert(text, mode, {
-                          artefactId: state.verdict.artefactId,
-                          ...(state.verdict.artefactVersionId ? { artefactVersionId: state.verdict.artefactVersionId } : {}),
-                        })
+                        onInsert(
+                          text,
+                          mode,
+                          {
+                            artefactId: state.verdict.artefactId,
+                            ...(state.verdict.artefactVersionId ? { artefactVersionId: state.verdict.artefactVersionId } : {}),
+                          },
+                          state.verdict,
+                        )
                         close()
                       }}
                     >
@@ -460,15 +525,25 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
 
           {state.status === 'refused' ? (
             <div className="space-y-3 text-sm">
-              <p className="m-0 font-semibold">{t('askAi.refused')}</p>
+              <RefusalCard
+                foundAction={
+                  state.verdict.retrievalSetId ? (
+                    <Link
+                      to={`/drafting/sources/${encodeURIComponent(state.verdict.retrievalSetId)}`}
+                      className="rounded-lg border border-aura-border px-3.5 py-2 text-sm font-medium text-aura-primary no-underline"
+                    >
+                      {t('workspace.seeFound')}
+                    </Link>
+                  ) : undefined
+                }
+              >
+                <PrimaryButton onClick={() => session.reset()}>{t('askAi.rephrase')}</PrimaryButton>
+                <SecondaryButton onClick={() => void session.retry()}>{t('askAi.tryAgain')}</SecondaryButton>
+              </RefusalCard>
               <p className="m-0 text-aura-muted">{t('askAi.refusedReason', { reason: state.verdict.refusal?.reason ?? '' })}</p>
               {state.verdict.retrievalSetId ? (
                 <p className="m-0 text-xs text-aura-muted">{t('askAi.retrievalSet', { id: state.verdict.retrievalSetId })}</p>
               ) : null}
-              <div className="flex gap-2">
-                <PrimaryButton onClick={() => session.reset()}>{t('askAi.rephrase')}</PrimaryButton>
-                <SecondaryButton onClick={() => void session.retry()}>{t('askAi.tryAgain')}</SecondaryButton>
-              </div>
             </div>
           ) : null}
 
@@ -494,7 +569,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
           ) : null}
 
           {state.status === 'failed-before-start' ? (
-            <FailedStart problem={state.problem} onRetry={() => void session.retry()} />
+            <FailedStart problem={state.problem} tenderId={target?.tenderId} onRetry={() => void session.retry()} onReload={onReload} />
           ) : null}
         </div>
       </aside>

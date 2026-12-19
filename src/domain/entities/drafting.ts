@@ -71,7 +71,17 @@ export type SectionWorkspace = {
   comments: ReviewComment[]
   unsupportedClaims: UnsupportedClaim[]
   gaps: GapMarker[]
+  /** Tender's generation eligibility of the Section (LLM spec §2.4). Absent reads as GENERATABLE. */
+  eligibility?: SectionEligibility
+  /** Why a PARTIALLY_GENERATABLE Section is clamped to assisted mode. */
+  eligibilityReason?: string
+  /** True once a person edited the text after an AI insert: the "Drafted by AI" chip then goes (LLM-UX-15). */
+  aiEdited?: boolean
+  /** The tender is closed: the Section is read-only ("Archived - tender closed"). */
+  tenderClosed?: boolean
 }
+
+export type SectionEligibility = 'GENERATABLE' | 'PARTIALLY_GENERATABLE' | 'NOT_GENERATABLE'
 
 export type ApprovalRecord = {
   id: string
@@ -144,6 +154,8 @@ export type SectionSummary = {
   name: string
   deliverable: string
   mode: SectionMode
+  tenderId: string
+  tenderSectionRef: string
 }
 
 export type SaveResult = 'saved' | 'conflict' | 'missing'
@@ -159,6 +171,8 @@ export type NotificationItem = {
 export type DraftingInfo = {
   unreadNotifications: number
   items: NotificationItem[]
+  /** G4 drafting preference, read-only here. ASSUMED: a fixture value until the IAM profile read is wired (LLM-FE-Q?). */
+  draftingPreference?: string
 }
 
 export type GenerationJob = {

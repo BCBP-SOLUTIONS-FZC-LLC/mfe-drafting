@@ -16,8 +16,13 @@ export function toSectionSummary(section: SectionWorkspace): SectionSummary {
     name: section.sectionName,
     deliverable: section.deliverableName,
     mode: section.reviewStatus === 'in_review' ? 'review' : 'draft',
+    tenderId: section.tenderId,
+    tenderSectionRef: section.tenderSectionRef,
   }
 }
+
+/** ASSUMED G4 value: the user's drafting preference comes from the IAM profile once that read is wired. */
+export const FIXTURE_DRAFTING_PREFERENCE = 'Formal tone, UK English'
 
 export function openCommentFeed(sections: readonly SectionWorkspace[]): DraftingInfo {
   const items = sections.flatMap((section) =>
@@ -31,5 +36,5 @@ export function openCommentFeed(sections: readonly SectionWorkspace[]): Drafting
         body: comment.body,
       })),
   )
-  return { unreadNotifications: items.length, items }
+  return { unreadNotifications: items.length, items, draftingPreference: FIXTURE_DRAFTING_PREFERENCE }
 }

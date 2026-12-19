@@ -45,7 +45,7 @@ export default function DraftingHomePage() {
                 {visibleSections.map((section) => (
                   <li key={section.id}>
                     <Link
-                      to={`${base}/sections/${section.id}?mode=${section.mode}`}
+                      to={`${base}/tenders/${encodeURIComponent(section.tenderId)}/sections/${encodeURIComponent(section.tenderSectionRef)}?mode=${section.mode}`}
                       className="block rounded-lg border border-aura-border px-3 py-2 text-sm no-underline hover:bg-aura-hover"
                     >
                       <span className="font-medium text-aura-text">{section.name}</span>

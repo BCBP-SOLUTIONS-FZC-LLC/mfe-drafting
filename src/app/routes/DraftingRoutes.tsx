@@ -6,7 +6,7 @@ import AskPage from '../../presentation/pages/AskPage'
 import ApproveSignPage from '../../presentation/pages/ApproveSignPage'
 import DraftingHomePage from '../../presentation/pages/DraftingHomePage'
 import GenerationDashboardPage from '../../presentation/pages/GenerationDashboardPage'
-import SectionWorkspacePage from '../../presentation/pages/SectionWorkspacePage'
+import SectionWorkspacePage, { SectionRedirect } from '../../presentation/pages/SectionWorkspacePage'
 import SectionVersionsPage from '../../presentation/pages/SectionVersionsPage'
 import SourcesPage from '../../presentation/pages/SourcesPage'
 
@@ -15,7 +15,9 @@ export function DraftingRoutes() {
     <Routes>
       <Route element={<PageLayout />}>
         <Route index element={<DraftingHomePage />} />
-        <Route path="sections/:sectionId" element={<SectionWorkspacePage />} />
+        <Route path="tenders/:tenderId/sections/:sectionRef" element={<SectionWorkspacePage />} />
+        {/* The pre-C9 link shape (home page, notifications): resolved to the Tender identifiers. */}
+        <Route path="sections/:sectionId" element={<SectionRedirect />} />
         <Route path="approve/:deliverableId" element={<ApproveSignPage />} />
         <Route path="generate/:jobId" element={<GenerationDashboardPage />} />
         <Route path="sources/:retrievalSetId" element={<SourcesPage />} />

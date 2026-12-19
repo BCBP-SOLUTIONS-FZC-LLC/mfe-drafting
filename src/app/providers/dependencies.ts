@@ -27,6 +27,7 @@ import { RetrievalSetCache } from '../../application/use-cases/retrievalSets'
 import { httpRetrievalSets } from '../../infrastructure/api/retrievalSets.http'
 import { fixtureRetrievalSets } from '../../infrastructure/fixtures/retrievalSets'
 import type { GenerationStream } from '../../application/ports/generationStream'
+import { noSectionEvents, type SectionEvents } from '../../application/ports/sectionEvents'
 import type { DraftingRepository } from '../../domain/repositories'
 import { httpArtefactContent, httpGenerationStream } from '../../infrastructure/api/generationStream.http'
 import {
@@ -52,6 +53,8 @@ export type Infrastructure = {
   users: Users
   /** R-5: the sources behind a verdict, from R&G when `drafting.ai.live` is on, the fixture otherwise. */
   retrievalSets: RetrievalSets
+  /** Gateway events about new versions of a Section (workspace "A newer AI version exists"): a no-op until the run slice wires them. */
+  sectionEvents: SectionEvents
 }
 
 /** Platform runtime flag, off unless an environment turns it on once R&G is deployed with a Model Gateway. */
@@ -84,6 +87,7 @@ export function defaultInfrastructure(): Infrastructure {
     },
     users: { batch: (...a) => (aiLive() ? httpUsers(liveClient()) : fixtureUsers()).batch(...a) },
     retrievalSets: { get: (id, o) => (aiLive() ? httpRetrievalSets(liveClient()) : fixtureRetrievalSets()).get(id, o) },
+    sectionEvents: noSectionEvents,
   }
 }
 
@@ -109,5 +113,6 @@ export function createDependencies(overrides: Partial<Infrastructure> = {}): Dep
     userNames: new UserNames(infra.users),
     sources: new RetrievalSetCache(infra.retrievalSets),
     session: infra.drafting,
+    sectionEvents: infra.sectionEvents,
   }
 }

@@ -25,6 +25,12 @@ export class GetSectionUseCase {
   current(id: string) {
     return this.drafting.currentSection(id)
   }
+  byRef(tenderId: string, sectionRef: string, o: LoadOptions) {
+    return this.drafting.getSectionByRef(tenderId, sectionRef, o)
+  }
+  currentByRef(tenderId: string, sectionRef: string) {
+    return this.drafting.currentSectionByRef(tenderId, sectionRef)
+  }
 }
 
 export class ListJobsUseCase {

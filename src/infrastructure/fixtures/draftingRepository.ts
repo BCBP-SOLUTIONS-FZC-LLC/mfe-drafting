@@ -36,12 +36,21 @@ export class FixtureDraftingRepository implements DraftingRepository {
     return next
   }
 
+  /** Fixture only (not on the port): sets Tender-side fields such as eligibility or a closed tender. */
+  patchSection(id: string, patch: Partial<SectionWorkspace>): void {
+    this.updateSection(id, (current) => ({ ...current, ...patch }))
+  }
+
   currentSections() {
     return this.snapshot.sections.map(toSectionSummary)
   }
 
   currentSection(id: string) {
     return this.snapshot.sections.find((section) => section.id === id) ?? null
+  }
+
+  currentSectionByRef(tenderId: string, sectionRef: string) {
+    return this.snapshot.sections.find((section) => section.tenderId === tenderId && section.tenderSectionRef === sectionRef) ?? null
   }
 
   currentJobs() {
@@ -66,6 +75,10 @@ export class FixtureDraftingRepository implements DraftingRepository {
 
   getSection(id: string, o: LoadOptions) {
     return read(o, this.currentSection(id))
+  }
+
+  getSectionByRef(tenderId: string, sectionRef: string, o: LoadOptions) {
+    return read(o, this.currentSectionByRef(tenderId, sectionRef))
   }
 
   listJobs(o: LoadOptions) {
@@ -108,7 +121,7 @@ export class FixtureDraftingRepository implements DraftingRepository {
     this.updateSection(id, (current) => ({
       ...current,
       paragraphs: [...current.paragraphs, text],
-      ...(provenance ? { aiProvenance: provenance } : {}),
+      ...(provenance ? { aiProvenance: provenance, aiEdited: false } : { aiEdited: Boolean(current.aiProvenance) }),
     }))
   }
 
@@ -117,7 +130,7 @@ export class FixtureDraftingRepository implements DraftingRepository {
     this.updateSection(id, (current) => ({
       ...current,
       paragraphs: paragraphs.length ? paragraphs : [text],
-      ...(provenance ? { aiProvenance: provenance } : {}),
+      ...(provenance ? { aiProvenance: provenance, aiEdited: false } : { aiEdited: Boolean(current.aiProvenance) }),
     }))
   }
 

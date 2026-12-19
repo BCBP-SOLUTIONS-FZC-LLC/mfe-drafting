@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ArtefactContent } from '../application/ports/artefactContent'
 import type { GenerationStream } from '../application/ports/generationStream'
+import type { SectionEvents } from '../application/ports/sectionEvents'
 import type { ArtefactReader } from '../application/use-cases/artefacts'
 import type { UserNames } from '../application/use-cases/userNames'
 import type { RetrievalSetCache } from '../application/use-cases/retrievalSets'
@@ -47,6 +48,8 @@ export type Dependencies = {
   /** R-5 sets, kept for the session. */
   sources: RetrievalSetCache
   session: DraftingSession
+  /** Gateway events about new versions of a Section. */
+  sectionEvents: SectionEvents
 }
 
 const DependenciesContext = createContext<Dependencies | null>(null)

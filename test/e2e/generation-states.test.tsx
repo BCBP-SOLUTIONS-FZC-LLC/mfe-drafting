@@ -188,7 +188,8 @@ describe('evidence on the other screens', () => {
 
   it('shows a tier, never a letter grade, on a section and on the approval', async () => {
     const a = embedded('/drafting/sections/sec-methodology')
-    expect(await screen.findAllByText('Supported')).not.toHaveLength(0)
+    // A Section with no AI provenance is human-written: "Not graded", never green.
+    expect(await screen.findAllByText('Not graded')).not.toHaveLength(0)
     expect(screen.queryByText(/Grade [ABC]/)).not.toBeInTheDocument()
     a.unmount()
     embedded('/drafting/approve/apr-tech-1')

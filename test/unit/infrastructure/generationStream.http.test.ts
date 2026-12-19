@@ -111,6 +111,19 @@ describe('httpGenerationStream', () => {
     })
   })
 
+  it('sends A-6 with base_version_id, instruction and review_context in snake_case', async () => {
+    let body: unknown
+    mockApi({
+      'POST /v1/artefacts/:id/sections/:ref/regenerate': async (req) => {
+        body = await req.clone().json()
+        return mockSse([verdictFrame()])
+      },
+    })
+    const reviewContext = { comments: [{ author: 'Sarah J.', body: 'Add evidence', at: '2026-11-02T09:12:00Z' }] }
+    await collect(await stream().regenerateSection('a1', 'methodology', { baseVersionId: 'av-1', instruction: 'Tighten', reviewContext }, { signal: new AbortController().signal }))
+    expect(body).toEqual({ base_version_id: 'av-1', instruction: 'Tighten', review_context: reviewContext })
+  })
+
   it('fills defaults for sparse frames and ignores unknown events', async () => {
     mockApi({
       'POST /v1/answers': () => mockSse([{ event: 'future', data: '{}' }, { event: 'draft', data: '{}' }, { event: 'verdict', data: '{}' }]),
