@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useRouteTemplate, useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../shared/constants/app'
-import { EvidenceTierBadge, PageHeader, Panel, PrimaryButton } from '../components/drafting/ui'
+import { EvidenceTierBadge, PageHeader, Panel, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
 import { useApproval, useJobs, useSectionList } from '../features/useDraftingData'
 
@@ -27,6 +27,11 @@ export default function DraftingHomePage() {
         title={t('app.title')}
         section={t('nav.overview')}
         subtitle={t('home.subtitle')}
+        actions={
+          <Link to={`${base}/ask`}>
+            <SecondaryButton>{t('ask.homeLink')}</SecondaryButton>
+          </Link>
+        }
       />
 
       <div className="grid gap-4 lg:grid-cols-3">

@@ -9,7 +9,7 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v 
 const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
 const KINDS: readonly RetrievalVerdictKind[] = ['sufficient', 'insufficient', 'failed']
 
-function toChunk(raw: unknown): SourceChunk | undefined {
+export function toChunk(raw: unknown): SourceChunk | undefined {
   const c = obj(raw)
   const chunkId = str(c?.chunk_id)
   const rank = num(c?.rank)
