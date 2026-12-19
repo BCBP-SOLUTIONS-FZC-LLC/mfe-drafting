@@ -1,6 +1,7 @@
 // The stream state machine (LLM spec §7.2). Framework-free: the drawer reads it with useSyncExternalStore.
 //   connecting -> blocking (open, no text yet) -> phase1 (text arriving) -> verified | refused | unverified
 //   plus failed-before-start (a problem before the first byte).
+import { newRequestId } from '@bcbp-solutions-fzc-llc/frontend-sdk/core'
 import { isProblemError, type ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
 import type { ArtefactContent } from '../ports/artefactContent'
 import type { GenerationStream, StreamEvent } from '../ports/generationStream'
@@ -75,7 +76,7 @@ export class GenerationSession {
     this.onFinished = o.onFinished
     this.backoff = o.backoffMs ?? [2000, 4000, 8000]
     this.maxWait = o.maxWaitMs ?? 30_000
-    this.newKey = o.newKey ?? (() => crypto.randomUUID())
+    this.newKey = o.newKey ?? newRequestId
   }
 
   subscribe = (l: () => void) => {

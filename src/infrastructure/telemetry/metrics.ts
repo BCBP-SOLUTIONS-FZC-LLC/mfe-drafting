@@ -13,6 +13,8 @@
 // SDK's rules and docs/observability/metrics.md, so the inventory cannot drift from the code.
 import { getServiceMeter, type Counter, type Histogram } from '@bcbp-solutions-fzc-llc/frontend-sdk/metrics'
 import { getLogger } from '@bcbp-solutions-fzc-llc/frontend-sdk/logging'
+import { log } from './logs'
+import { span } from './traces'
 import { ACTIONS, GENERATION_KINDS, GENERATION_RESULTS, SCREENS, type ActionOutcome, type DraftingAction, type DraftingScreen, type DraftingTelemetry, type GenerationKindLabel, type GenerationResultLabel, type LoadOutcome, type LoadTrigger } from '../../application/ports/telemetry'
 import { APP_ID } from '../../shared/constants/app'
 
@@ -112,7 +114,10 @@ export function stepUpRequested(): void {
   recordMetric('stepUpRequests', 1, {})
 }
 
+/** The telemetry port: metrics here, logs in ./logs and traces in ./traces, all through the SDK. */
 export const metricsTelemetry: DraftingTelemetry = {
+  log,
+  span,
   screenLoadFinished: recordScreenLoad,
   stepUpRequested,
   stepUpFinished: recordStepUpResult,

@@ -48,7 +48,7 @@ type Result = { key: string; value: StoredEvidence }
  * leaves the tier "Not graded" with the error to show.
  */
 export function useStoredEvidence(provenance: AiProvenance | undefined, sectionRef: string, refresh = 0): StoredEvidence {
-  const { stored } = useDependencies()
+  const { stored, telemetry } = useDependencies()
   const artefactId = provenance?.artefactId
   const versionId = provenance?.artefactVersionId
   const key = `${artefactId}|${versionId}|${sectionRef}|${refresh}`
@@ -68,7 +68,11 @@ export function useStoredEvidence(provenance: AiProvenance | undefined, sectionR
         if (!summary) return done({ ...EMPTY, status: 'ready' })
         const [detail, sections] = await Promise.all([
           stored.getVersion(artefactId, summary.versionNo),
-          stored.listSections(artefactId, { signal: ctrl.signal, limit: 200 }).catch(() => undefined),
+          stored.listSections(artefactId, { signal: ctrl.signal, limit: 200 }).catch((error: unknown) => {
+            // Only the review flag is lost, but nothing else would say why.
+            if (live) telemetry.log('warn', 'drafting evidence: section list read failed', { error })
+            return undefined
+          }),
         ])
         const one = detail.sections.find((s) => s.sectionRef === sectionRef) ?? (detail.sections.length === 1 ? detail.sections[0] : undefined)
         const g = one?.groundedness
@@ -87,6 +91,7 @@ export function useStoredEvidence(provenance: AiProvenance | undefined, sectionR
           flagged,
         })
       } catch (error) {
+        if (live) telemetry.log('warn', 'drafting evidence: stored version read failed', { error })
         done({ ...EMPTY, status: 'failed', error })
       }
     })()
@@ -94,7 +99,7 @@ export function useStoredEvidence(provenance: AiProvenance | undefined, sectionR
       live = false
       ctrl.abort()
     }
-  }, [stored, artefactId, versionId, sectionRef, key])
+  }, [stored, telemetry, artefactId, versionId, sectionRef, key])
 
   if (!artefactId) return EMPTY
   return result?.key === key ? result.value : { ...EMPTY, status: 'loading' }

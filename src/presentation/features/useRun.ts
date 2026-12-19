@@ -28,7 +28,7 @@ const visible = () => typeof document === 'undefined' || document.visibilityStat
  * is an answer and stops it. Polling stops on its own when the run ends.
  */
 export function useRun(generationId: string): RunState {
-  const { runs, runEvents } = useDependencies()
+  const { runs, runEvents, telemetry } = useDependencies()
   const [state, setState] = useState<{ run?: Run; error?: unknown }>({})
   const [revision, setRevision] = useState(0)
   const reload = useRef<() => void>(() => undefined)
@@ -42,6 +42,7 @@ export function useRun(generationId: string): RunState {
     let reading = false
     let again = false
     let hiddenAt: number | undefined
+    let reads = 0
     let unsubscribe: (() => void) | undefined
     let subscribedTo: string | undefined
 
@@ -86,17 +87,24 @@ export function useRun(generationId: string): RunState {
       }
       reading = true
       clearTimeout(timer)
+      const trigger = reads++ === 0 ? 'initial' : 'refresh'
+      const started = performance.now()
+      const finished = (outcome: 'success' | 'error') => telemetry.screenLoadFinished({ screen: 'run', trigger, outcome, seconds: (performance.now() - started) / 1000 })
       try {
-        const run = await runs.get(generationId, { signal: controller.signal })
+        const run = await telemetry.span('drafting.run.read', () => runs.get(generationId, { signal: controller.signal }), { trigger })
         if (controller.signal.aborted) return
+        finished('success')
         latest = run
         backedOff = false
         setState({ run })
         subscribe(run)
       } catch (error) {
         if (controller.signal.aborted) return
+        // A 403 or 404 is an answer, not a fault: it ends polling and counts as a finished load.
+        const answer = isProblemError(error) && (error.status === 403 || error.status === 404)
+        finished(answer ? 'success' : 'error')
         setState((s) => ({ ...s, error }))
-        if (isProblemError(error) && (error.status === 403 || error.status === 404)) stopped = true
+        if (answer) stopped = true
         else backedOff = true
       } finally {
         reading = false
@@ -132,7 +140,7 @@ export function useRun(generationId: string): RunState {
       unsubscribe?.()
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [generationId, runs, runEvents])
+  }, [generationId, runs, runEvents, telemetry])
 
   const refetch = useCallback(() => reload.current(), [])
   return { run: state.run, error: state.error, refetch, revision }

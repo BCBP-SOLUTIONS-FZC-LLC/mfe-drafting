@@ -1,3 +1,4 @@
+import { formatNumber } from '@bcbp-solutions-fzc-llc/frontend-sdk/i18n'
 import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { MAX_QUERY } from '../../../domain/entities/search'
 import { validatePrompt } from '../../../domain/rules/ask'
@@ -41,7 +42,7 @@ export function PromptField({ id, label, value, onChange, onSubmit, disabled }: 
           {shown ? t(`ask.invalid.${shown}`) : ''}
         </span>
         <span id={`${id}-counter`} className={value.length > MAX_QUERY ? 'text-red-700' : 'text-aura-muted'}>
-          {t('ask.counter', { n: value.length.toLocaleString('en') })}
+          {t('ask.counter', { n: formatNumber(value.length) })}
         </span>
       </div>
     </div>

@@ -17,19 +17,24 @@ export type RunArtefact = {
  * when `revision` moves (an event, or the page coming back to the foreground).
  */
 export function useRunArtefact(artefactId: string | undefined, revision: number): RunArtefact {
-  const { stored } = useDependencies()
+  const { stored, telemetry } = useDependencies()
   const [data, setData] = useState<{ id: string; art: RunArtefact } | undefined>()
 
   useEffect(() => {
     if (!artefactId) return
+    // A failed read leaves the screen on W-2 alone, but it is logged: nothing else tells anyone the artefact is unreadable.
+    const degraded = (read: string) => (error: unknown) => {
+      if (!controller.signal.aborted) telemetry.log('warn', 'drafting run: stored artefact read failed', { read, error })
+      return undefined
+    }
     const controller = new AbortController()
     const o = { signal: controller.signal }
     void (async () => {
       const [info, sections] = await Promise.all([
-        stored.get(artefactId, o).catch(() => undefined),
-        stored.listSections(artefactId, { ...o, limit: 200 }).catch(() => undefined),
+        stored.get(artefactId, o).catch(degraded('artefact')),
+        stored.listSections(artefactId, { ...o, limit: 200 }).catch(degraded('sections')),
       ])
-      const version = info?.currentVersion ? await stored.getVersion(artefactId, info.currentVersion.versionNo).catch(() => undefined) : undefined
+      const version = info?.currentVersion ? await stored.getVersion(artefactId, info.currentVersion.versionNo).catch(degraded('version')) : undefined
       if (controller.signal.aborted) return
       const byRef = new Map<string, ArtefactSection>()
       for (const s of sections?.items ?? []) if (s.sectionRef) byRef.set(s.sectionRef, s)
@@ -40,7 +45,7 @@ export function useRunArtefact(artefactId: string | undefined, revision: number)
       })
     })()
     return () => controller.abort()
-  }, [stored, artefactId, revision])
+  }, [stored, telemetry, artefactId, revision])
 
   return data && data.id === artefactId ? data.art : { sections: new Map() }
 }

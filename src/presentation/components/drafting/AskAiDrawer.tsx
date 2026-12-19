@@ -1,3 +1,4 @@
+import { formatNumber } from '@bcbp-solutions-fzc-llc/frontend-sdk/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
@@ -389,7 +390,7 @@ export function AskAiDrawer({
                 />
               </label>
               <p className="m-0 text-end text-xs text-aura-muted" data-testid="prompt-counter">
-                {t('workspace.counter', { count: instruction.length.toLocaleString('en-US'), limit: limit.toLocaleString('en-US') })}
+                {t('workspace.counter', { count: formatNumber(instruction.length), limit: formatNumber(limit) })}
               </p>
               {improve && target?.currentText?.trim() ? (
                 <p className="m-0 text-xs text-aura-muted">{improve.quoted ? t('workspace.improve.quoted') : t('workspace.improve.notQuoted')}</p>

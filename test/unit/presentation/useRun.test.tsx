@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeTelemetry } from '../../fixtures/platform'
 import { createDependencies } from '../../../src/app/providers/dependencies'
 import type { Runs } from '../../../src/application/ports/runs'
 import type { RunStatus } from '../../../src/domain/entities/drafting'
@@ -245,6 +246,33 @@ describe('useNow', () => {
     const first = result.current
     await act(() => vi.advanceTimersByTimeAsync(3_000))
     expect(result.current - first).toBe(3_000)
+    vi.useRealTimers()
+  })
+})
+
+describe('useRun telemetry (screen "run")', () => {
+  it('counts the first read as initial and a later one as refresh; a 404 is an answer, a 503 an error', async () => {
+    const telemetry = fakeTelemetry()
+    const { screenLoadFinished } = telemetry
+    const outcomes: (Run | Error)[] = [run('generating'), problem(503, 'WORKFLOW_ENGINE_UNAVAILABLE'), problem(404, 'GENERATION_NOT_FOUND')]
+    const get = vi.fn(async () => {
+      const out = outcomes.shift()!
+      if (out instanceof Error) throw out
+      return out
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <DependenciesProvider value={createDependencies({ runs: { get } as unknown as Runs, runEvents: scriptedRunEvents().source, telemetry })}>
+        {children}
+      </DependenciesProvider>
+    )
+    vi.useFakeTimers()
+    const { result } = renderHook(() => useRun('g-1'), { wrapper })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screenLoadFinished).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'run', trigger: 'initial', outcome: 'success' }))
+    await act(async () => { result.current.refetch(); await vi.advanceTimersByTimeAsync(0) })
+    expect(screenLoadFinished).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'run', trigger: 'refresh', outcome: 'error' }))
+    await act(async () => { result.current.refetch(); await vi.advanceTimersByTimeAsync(0) })
+    expect(screenLoadFinished).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'run', trigger: 'refresh', outcome: 'success' }))
     vi.useRealTimers()
   })
 })

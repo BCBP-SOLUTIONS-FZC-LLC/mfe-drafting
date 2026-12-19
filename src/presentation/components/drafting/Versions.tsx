@@ -22,7 +22,7 @@ const when = (iso?: string) => (iso ? formatDate(new Date(iso), { dateStyle: 'me
 function RowInstruction({ artefactId, versionNo }: { artefactId: string; versionNo: number }) {
   const t = useT(APP_ID)
   const { stored } = useDependencies()
-  const loaded = useAsync(() => stored.getVersion(artefactId, versionNo), `${artefactId}|${versionNo}`)
+  const loaded = useAsync('version', () => stored.getVersion(artefactId, versionNo), `${artefactId}|${versionNo}`)
   return loaded.data?.instruction ? <p className="m-0 text-xs text-aura-muted">{t('versions.instruction', { text: loaded.data.instruction })}</p> : null
 }
 
@@ -78,7 +78,7 @@ function Fraction({ g }: { g: NonNullable<VersionSection['groundedness']> }) {
 /** "Built on" names: titles from the section's retrieval set when it is readable, else "Document v2 (doc-1)". */
 function useDocumentTitles(setId: string | undefined): readonly SourceChunk[] {
   const { sources } = useDependencies()
-  const loaded = useAsync(setId ? () => sources.get(setId) : undefined, `${setId}`)
+  const loaded = useAsync('source-set', setId ? () => sources.get(setId) : undefined, `${setId}`)
   return loaded.data?.chunks ?? []
 }
 
@@ -137,6 +137,7 @@ function StoredText({ artefactId, section, sectionVersionId, evidence }: { artef
   const [open, setOpen] = useState<string | undefined>()
   const canRead = section?.sectionVersionNo !== undefined
   const loaded = useAsync(
+    'section-text',
     canRead ? () => locateSectionText(stored, artefactId, storedRef(section!), section!.sectionVersionNo!, sectionVersionId) : undefined,
     `${artefactId}|${section?.sectionId}|${section?.sectionVersionNo}|${sectionVersionId}`,
   )
@@ -176,7 +177,7 @@ function StoredText({ artefactId, section, sectionVersionId, evidence }: { artef
 export function VersionEvidence({ artefactId, versionNo, section }: { artefactId: string; versionNo: number; section?: ArtefactSection }) {
   const t = useT(APP_ID)
   const { stored } = useDependencies()
-  const loaded = useAsync(() => stored.getVersion(artefactId, versionNo), `${artefactId}|${versionNo}`)
+  const loaded = useAsync('version', () => stored.getVersion(artefactId, versionNo), `${artefactId}|${versionNo}`)
   if (loaded.error !== undefined) return <ProblemNotice error={loaded.error} context={{ op: 'read' }} onRetry={loaded.reload} />
   const d: VersionDetail | undefined = loaded.data
   if (!d) return <p className="m-0 text-sm text-aura-muted">{t('common.loading')}</p>

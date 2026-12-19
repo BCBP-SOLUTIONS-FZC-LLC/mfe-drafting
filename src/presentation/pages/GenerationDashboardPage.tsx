@@ -1,3 +1,4 @@
+import { newRequestId } from '@bcbp-solutions-fzc-llc/frontend-sdk/core'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { formatDate } from '@bcbp-solutions-fzc-llc/frontend-sdk/i18n'
@@ -137,7 +138,7 @@ function RunView({ tenderId, generationId }: { tenderId: string; generationId: s
       'regenerate',
       async () => {
         // One key per intent: a repeat of this click is the same regeneration (A-5 answers with the existing run).
-        const handle = await runs.regenerateDocument(run.artefactId, { baseVersionId }, { ...o(), idempotencyKey: crypto.randomUUID() })
+        const handle = await runs.regenerateDocument(run.artefactId, { baseVersionId }, { ...o(), idempotencyKey: newRequestId() })
         telemetry.actionFinished('regenerate', 'success')
         goTo(`/drafting/tenders/${tenderId}/generations/${handle.generationId}`)
       },

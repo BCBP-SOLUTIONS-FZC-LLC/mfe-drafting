@@ -10,7 +10,7 @@ export type SearchState =
 
 /** One search at a time, the latest wins, and nothing is kept between searches (R-1 is never cached). */
 export function useSearch(): { state: SearchState; run: (req: SearchRequest) => void } {
-  const { search } = useDependencies()
+  const { search, telemetry } = useDependencies()
   const [state, setState] = useState<SearchState>({ status: 'idle' })
   const controller = useRef<AbortController | null>(null)
 
@@ -20,12 +20,22 @@ export function useSearch(): { state: SearchState; run: (req: SearchRequest) => 
       const mine = new AbortController()
       controller.current = mine
       setState({ status: 'loading' })
-      search.run(request, { signal: mine.signal }).then(
-        (result) => !mine.signal.aborted && setState({ status: 'done', request, result }),
-        (error: unknown) => !mine.signal.aborted && setState({ status: 'failed', request, error }),
+      const started = performance.now()
+      const finished = (outcome: 'success' | 'error') => telemetry.screenLoadFinished({ screen: 'search', trigger: 'initial', outcome, seconds: (performance.now() - started) / 1000 })
+      telemetry.span('drafting.search', () => search.run(request, { signal: mine.signal })).then(
+        (result) => {
+          if (mine.signal.aborted) return
+          finished('success')
+          setState({ status: 'done', request, result })
+        },
+        (error: unknown) => {
+          if (mine.signal.aborted) return
+          finished('error')
+          setState({ status: 'failed', request, error })
+        },
       )
     },
-    [search],
+    [search, telemetry],
   )
 
   useEffect(() => () => controller.current?.abort(), [])

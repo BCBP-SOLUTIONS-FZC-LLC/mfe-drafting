@@ -4,11 +4,14 @@
 import { loadManifest } from '@bcbp-solutions-fzc-llc/frontend-sdk/mfe'
 import { NetworkError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
 import { createTestPlatform, renderMetricInventory } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
+import { useState, type ReactNode } from 'react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APP_ID } from '../../../src/shared/constants/app'
+import { createQueryClient } from '../../../src/app/App'
 import { useLoadable } from '../../../src/presentation/features/useLoadable'
 import { METRICS, METRIC_PREFIX, metricsTelemetry, recordMetric, stepUpRequested } from '../../../src/infrastructure/telemetry/metrics'
 
@@ -115,6 +118,13 @@ describe('metric definitions (observability standard)', () => {
   })
 })
 
+/** useLoadable reads through TanStack Query: a fresh client per hook, as App makes one per mount. */
+function Wrapper({ children }: { children: ReactNode }) {
+  const [client] = useState(createQueryClient)
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+}
+const renderLoadable = <T,>(callback: () => T) => renderHook(callback, { wrapper: Wrapper })
+
 describe('recording', () => {
   it('leaves run-time validation to the SDK: it drops a value outside a registry vocabulary', async () => {
     await inShell()
@@ -134,7 +144,7 @@ describe('recording', () => {
 
   it('counts and times a finished screen load, and a retry as a refresh', async () => {
     await inShell()
-    const { result } = renderHook(() => useLoadable('sections', async () => ['methodology'], [], metricsTelemetry))
+    const { result } = renderLoadable(() => useLoadable('sections', async () => ['methodology'], [], metricsTelemetry))
     await waitFor(() => expect(result.current.data).toEqual(['methodology']))
     const first = series('portal_drafting_screen_loads_total')
     expect(first.some((l) => l.includes('screen="sections"') && l.includes('trigger="initial"') && l.includes('outcome="success"'))).toBe(true)
@@ -152,7 +162,7 @@ describe('recording', () => {
     await inShell()
     let signal: AbortSignal | undefined
     let resolve: (value: string[]) => void = () => undefined
-    const { unmount } = renderHook(() =>
+    const { unmount } = renderLoadable(() =>
       useLoadable(
         'info',
         (next) => {
@@ -175,7 +185,7 @@ describe('recording', () => {
   it('skips the error metric when a load rejects after its signal was aborted', async () => {
     await inShell()
     let reject: (error: Error) => void = () => undefined
-    const { unmount } = renderHook(() =>
+    const { unmount } = renderLoadable(() =>
       useLoadable(
         'info',
         () =>
@@ -194,7 +204,7 @@ describe('recording', () => {
 
   it('counts a failed screen load as error', async () => {
     await inShell()
-    const { result } = renderHook(() => useLoadable('approval', async () => {
+    const { result } = renderLoadable(() => useLoadable('approval', async () => {
       throw new NetworkError(false, 'req-1')
     }, [], metricsTelemetry))
     await waitFor(() => expect(result.current.failed).toBe(true))

@@ -99,8 +99,8 @@ export default function SectionVersionsPage() {
 function Versions({ artefactId, sectionRef, routeRef }: { artefactId: string; sectionRef: string; routeRef: string }) {
   const t = useT(APP_ID)
   const { stored } = useDependencies()
-  const artefact = useAsync((signal) => stored.get(artefactId, { signal }), artefactId)
-  const sections = useAsync((signal) => listAllSections(stored, artefactId, signal), artefactId)
+  const artefact = useAsync('artefact', (signal) => stored.get(artefactId, { signal }), artefactId, 'versions')
+  const sections = useAsync('artefact-sections', (signal) => listAllSections(stored, artefactId, signal), artefactId)
   const versions = useVersionPages(artefactId)
   const [picked, setPicked] = useState<number | undefined>()
   const name = useUserNames([artefact.data?.createdBy])

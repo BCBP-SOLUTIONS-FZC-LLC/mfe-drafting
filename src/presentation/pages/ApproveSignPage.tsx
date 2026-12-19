@@ -26,7 +26,7 @@ const humanise = (s: string) => {
 function AiRollup({ artefactId }: { artefactId: string }) {
   const t = useT(APP_ID)
   const { stored } = useDependencies()
-  const sections = useAsync((signal) => listAllSections(stored, artefactId, signal), artefactId)
+  const sections = useAsync('artefact-sections', (signal) => listAllSections(stored, artefactId, signal), artefactId)
   useRefetchOnFocus(sections.reload)
   if (sections.error !== undefined && !sections.data) {
     return <ProblemNotice error={sections.error} context={{ op: 'read' }} onRetry={sections.reload} />

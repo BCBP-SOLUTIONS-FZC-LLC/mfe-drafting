@@ -1,10 +1,10 @@
 import type { ApiClient, RouteTemplate } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
-import { getLogger } from '@bcbp-solutions-fzc-llc/frontend-sdk/logging'
 import { NetworkError, parseProblemBody } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
 import type { ArtefactContent } from '../../application/ports/artefactContent'
 import type { GenerationStream, StreamEvent } from '../../application/ports/generationStream'
 import type { DraftFrame, FactConflict, VerdictFrame } from '../../domain/entities/generation'
-import { APP_ID } from '../../shared/constants/app'
+import { log } from '../telemetry/logs'
+import { startSpan } from '../telemetry/traces'
 
 const IDLE_TIMEOUT_MS = 45_000
 
@@ -101,14 +101,36 @@ export function httpGenerationStream(api: ApiClient): GenerationStream {
     key: string | undefined,
     signal: AbortSignal,
   ): Promise<AsyncIterable<StreamEvent>> => {
-    const stream = await api.stream('POST', path, {
+    // One span per stream, ended when it does: its duration is the generation's (first byte to verdict, error or drop).
+    const span = startSpan('drafting.ai.stream', { kind })
+    let stream: Awaited<ReturnType<ApiClient['stream']>>
+    try {
+      stream = await api.stream('POST', path, {
       ...(params ? { params } : {}),
       body: snakeize(body),
       ...(key ? { idempotencyKey: key } : {}),
       signal,
       idleTimeoutMs: IDLE_TIMEOUT_MS,
       ...(FIRST_BYTE_MS[kind] ? { firstByteTimeoutMs: FIRST_BYTE_MS[kind] } : {}),
-    })
+      })
+    } catch (error) {
+      span.recordError(error)
+      span.end()
+      throw error
+    }
+    return (async function* (): AsyncGenerator<StreamEvent> {
+      try {
+        yield* events(stream, signal)
+      } catch (error) {
+        span.recordError(error)
+        throw error
+      } finally {
+        span.end()
+      }
+    })()
+  }
+  /** The stream's frames as events: a verdict or an error frame ends it; ending with neither is a drop. */
+  const events = (stream: Awaited<ReturnType<ApiClient['stream']>>, signal: AbortSignal): AsyncIterable<StreamEvent> => {
     return (async function* (): AsyncGenerator<StreamEvent> {
       for await (const f of stream) {
         let parsed: unknown
@@ -117,7 +139,7 @@ export function httpGenerationStream(api: ApiClient): GenerationStream {
             parsed = JSON.parse(f.data)
           } catch {
             // Never log the frame: draft text and verdicts stay out of logs. The request id finds it server-side.
-            getLogger({ mfe: APP_ID }).warn('generation stream: malformed frame', { event: f.event, requestId: stream.requestId })
+            log('warn', 'generation stream: malformed frame', { event: f.event, requestId: stream.requestId })
             throw new NetworkError(false, stream.requestId)
           }
         }
