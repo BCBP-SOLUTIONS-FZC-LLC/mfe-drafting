@@ -2,10 +2,12 @@ import { Route, Routes } from 'react-router-dom'
 import { slugFromPath } from '@bcbp-solutions-fzc-llc/frontend-sdk/auth'
 import { tryGetConfig } from '@bcbp-solutions-fzc-llc/frontend-sdk/config'
 import PageLayout from '../layouts/PageLayout'
+import AskPage from '../../presentation/pages/AskPage'
 import ApproveSignPage from '../../presentation/pages/ApproveSignPage'
 import DraftingHomePage from '../../presentation/pages/DraftingHomePage'
 import GenerationDashboardPage from '../../presentation/pages/GenerationDashboardPage'
 import SectionWorkspacePage from '../../presentation/pages/SectionWorkspacePage'
+import SectionVersionsPage from '../../presentation/pages/SectionVersionsPage'
 import SourcesPage from '../../presentation/pages/SourcesPage'
 
 export function DraftingRoutes() {
@@ -17,6 +19,9 @@ export function DraftingRoutes() {
         <Route path="approve/:deliverableId" element={<ApproveSignPage />} />
         <Route path="generate/:jobId" element={<GenerationDashboardPage />} />
         <Route path="sources/:retrievalSetId" element={<SourcesPage />} />
+        <Route path="ask" element={<AskPage />} />
+        <Route path="tenders/:tenderId/ask" element={<AskPage />} />
+        <Route path="tenders/:tenderId/sections/:sectionRef/versions" element={<SectionVersionsPage />} />
       </Route>
     </Routes>
   )

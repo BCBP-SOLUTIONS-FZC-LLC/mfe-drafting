@@ -1,6 +1,8 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ArtefactContent } from '../application/ports/artefactContent'
 import type { GenerationStream } from '../application/ports/generationStream'
+import type { ArtefactReader } from '../application/use-cases/artefacts'
+import type { UserNames } from '../application/use-cases/userNames'
 import type { RetrievalSetCache } from '../application/use-cases/retrievalSets'
 import type { DraftingTelemetry } from '../application/ports/telemetry'
 import type {
@@ -38,6 +40,10 @@ export type Dependencies = {
   telemetry: DraftingTelemetry
   generation: GenerationStream
   artefacts: ArtefactContent
+  /** A-1 to A-4 and A-9, with A-3 and A-9 kept for the session (immutable). */
+  stored: ArtefactReader
+  /** Display names for user ids (IAM users:batch), kept for the session. */
+  userNames: UserNames
   /** R-5 sets, kept for the session. */
   sources: RetrievalSetCache
   session: DraftingSession

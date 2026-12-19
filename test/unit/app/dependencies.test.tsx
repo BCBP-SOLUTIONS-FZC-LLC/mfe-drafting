@@ -59,3 +59,40 @@ describe('useGenerationSession', () => {
     expect(result.current.session.getState().status).toBe('idle')
   })
 })
+
+describe('composition root: artefact reads', () => {
+  const o = () => ({ signal: new AbortController().signal })
+
+  it('reads the fixture while the flag is off', async () => {
+    startPlatform()
+    const { stored } = createDependencies()
+    expect((await stored.get('art-1', o())).id).toBe('art-1')
+    expect((await stored.readSection('art-1', 'sec-method', 2)).content).toContain('[c-01]')
+  })
+
+  it('reads R&G through the SDK client once the flag is on', async () => {
+    startPlatform({ flags: { 'drafting.ai.live': true } })
+    const seen: string[] = []
+    const reply = (b: unknown) => (r: Request) => {
+      seen.push(new URL(r.url).pathname)
+      return Response.json(b)
+    }
+    const ver = { id: 'av-1', version_no: 1, evidence_tier: 'SUPPORTED', completeness: 'complete' }
+    mockApi({
+      'GET /v1/artefacts/:id': reply({ id: 'a1' }),
+      'GET /v1/artefacts/:id/versions': reply({ items: [ver] }),
+      'GET /v1/artefacts/:id/versions/:version': reply({ ...ver, sections: [] }),
+      'GET /v1/artefacts/:id/sections': reply({ items: [] }),
+      'GET /v1/artefacts/:id/sections/:ref/versions/:version/content': reply({ content: 'T', version_no: 1 }),
+    })
+    const { stored } = createDependencies()
+    await stored.get('a1', o())
+    await stored.listVersions('a1', o())
+    await stored.getVersion('a1', 1)
+    await stored.listSections('a1', o())
+    await stored.readSection('a1', 'r', 1)
+    expect(seen).toHaveLength(5)
+    expect(seen.every((p) => p.startsWith('/api/v1/artefacts/a1'))).toBe(true)
+  })
+})
+
