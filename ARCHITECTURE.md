@@ -31,12 +31,12 @@ flowchart TB
 |---|---|
 | `src/app/bootstrap/main.tsx` | Standalone page only: applies the stored theme, enables `?aiCase=` fixture cases, starts the runtime config, then mounts `<App />` on `#app` inside the SDK's error boundary. The shell imports `./App` and never runs it |
 | `src/app/bootstrap/remote.ts` | Empty placeholder entry the remote build needs; the shell loads only `remoteEntry.js` |
-| `src/app/App.tsx` | Exposed `./App`, no props. Picks embedded or standalone routing and provides the dependencies |
+| `src/app/App.tsx` | Exposed `./App`, no props. Picks embedded or standalone routing and provides the dependencies and one TanStack `QueryClient` (no retries: `ApiClient` retries; no refetch on focus: `useRefetchOnFocus`) |
 | `src/app/layouts/PageLayout.tsx` | The page outlet with an error boundary keyed on the path. No navigation or header |
 | `src/app/providers/dependencies.ts` | The composition root: the only place that builds the fixture repository, `metricsTelemetry` and the AI adapters, and chooses fixture or real by flag |
 | `src/presentation/pages/*` | C9 workspace, C10 approve & sign, C11 generation dashboard, overview. They call use cases and ports from `useDependencies()` |
 | `src/presentation/components/drafting/AskAiDrawer.tsx` | C9a: the form, the stream phases, the verdict, Insert / Replace, Regenerate, fact conflicts |
-| `src/presentation/features/` | Data hooks (`useDraftingData`, `useLoadable`), `useDraftingAccess`, `useGenerationSession` |
+| `src/presentation/features/` | Server-state readers over TanStack Query (`useAsync`, `useLoadable`, `useDraftingData`), `useRun` (polling and events), `useSearch`, `useDraftingAccess`, `useGenerationSession` |
 | `src/application/use-cases/drafting.ts` | Query and command use cases over `DraftingRepository` |
 | `src/application/use-cases/generation.ts` | `GenerationSession`: the stream state machine. No React, browser or SDK beyond the problem type |
 | `src/application/ports/` | `GenerationStream`, `ArtefactContent`, `RetrievalSets`, `DraftingTelemetry` |
@@ -44,7 +44,7 @@ flowchart TB
 | `src/domain/rules/section.ts` | Version conflict, comment feed |
 | `src/infrastructure/fixtures/` | Session repository, snapshot data, the scripted AI streams and their flag switch |
 | `src/infrastructure/api/generationStream.http.ts` | The real AI adapter (45 s first byte on R-3 and A-6) and the A-9 reader over the SDK `ApiClient` |
-| `src/infrastructure/telemetry/metrics.ts` | The only meter, through the SDK; names listed in `docs/observability/metrics.md` |
+| `src/infrastructure/telemetry/` | `metrics.ts` (the only meter, names in `docs/observability/metrics.md`), `logs.ts` and `traces.ts`: all through the SDK, reached by the rest of the code only through `DraftingTelemetry` ([logs and traces](docs/observability/logs-and-traces.md)) |
 | `nginx/default.conf` | Port 8080, `/healthz`, no-cache federation files |
 
 Shared singletons come from the shell through `pluginPlatform` in `rsbuild.config.ts`: React, React DOM, the OTel API and the platform SDK. CSS is emitted with the expose and comes from the shell's master CSS plus `src/app/styles/index.css`.
@@ -171,7 +171,7 @@ Theme keys `appTheme` and `themeMode` are written through the platform SDK `stor
 
 ## Image
 
-`Dockerfile` builds with Node 22 and copies `dist` into `nginxinc/nginx-unprivileged`. `USER 101`. Listen 8080. `BUILD_VERSION` and `SOURCE_DATE_EPOCH` are labels. The GitHub Packages token is a BuildKit secret. Logout and the AI flag are not build args: each environment mounts `/config/runtime.json`.
+`Dockerfile` builds with Node 26 and copies `dist` into `nginxinc/nginx-unprivileged`. `USER 101`. Listen 8080. `BUILD_VERSION` and `SOURCE_DATE_EPOCH` are labels. The GitHub Packages token is a BuildKit secret. Logout and the AI flag are not build args: each environment mounts `/config/runtime.json`.
 
 `.dockerignore` excludes `.env` and `dist`. Nothing environment-specific is compiled into the bundle.
 
@@ -196,7 +196,9 @@ Theme keys `appTheme` and `themeMode` are written through the platform SDK `stor
 
 - Expose path is `./App` and the container name is `drafting`. `./App` takes no props.
 - All three `@bcbp-solutions-fzc-llc/*` packages are the same exact version as web-shell's (`1.0.0-alpha.12`). Upgrade the shell first.
-- Layers point inward. Presentation never imports infrastructure; adapters are chosen only in `src/app/providers/dependencies.ts`.
+- Layers point inward. Presentation never imports infrastructure; adapters are chosen only in `src/app/providers/dependencies.ts`. `test/unit/layer-rules.test.ts` fails on a wrong import.
+- Logs, metrics and traces leave only through the platform SDK, behind the `DraftingTelemetry` port; nothing re-implements an SDK export (formatting, ids, storage, logging). `test/unit/no-sdk-duplicates.test.ts` holds both.
+- Server state is read through TanStack Query; the AI streams and the session store are not queries.
 - The remote never reads the access token, never opens its own stream reader and never uses `openEventStream` for the AI routes.
 - Write access is `use:ai-drafting` and not read-only (needs web-shell `v0.7.1`+). UI checks are hints; the API authorises.
 - Per-environment values come from `/config/runtime.json`. Never compile one in.
@@ -204,9 +206,33 @@ Theme keys `appTheme` and `themeMode` are written through the platform SDK `stor
 - `/healthz` returns `ok` on port 8080.
 - CI runs lint, the build (with `tsc`), the 95% coverage gate, `npm audit`, OWASP Dependency-Check, Hadolint, Trivy and the smoke tests before an image is published.
 
+## Observability
+
+Metrics, logs and traces go through the platform SDK only; the shell starts the pipeline (OTLP to `/otel`, consent-gated) and the standalone page exports nothing. Code reaches them through the `DraftingTelemetry` port, implemented under `src/infrastructure/telemetry/`.
+
+| Signal | Where | Names |
+|---|---|---|
+| Metrics | `metrics.ts` | Tier 3 `portal_drafting_*`; the SDK injects `domain`, `service`, `environment`. Inventory, alerts and runbook: [metrics.md](docs/observability/metrics.md) |
+| Logs | `logs.ts` | Warn records for failed reads, malformed stream frames and unavailable metrics; bounded fields only, never draft text, evidence or tokens |
+| Traces | `traces.ts`, `generationStream.http.ts` | `drafting.screen.load`, `drafting.run.read`, `drafting.search`, `drafting.ai.stream` |
+
+Full lists and rules: [logs-and-traces.md](docs/observability/logs-and-traces.md).
+
 ## Testing
 
-`test/e2e` renders `<App />` inside `MemoryRouter` for the embedded branch, with injected dependencies where a test needs a scripted stream or a particular run. `test/unit` covers the domain, the use cases, the state machine (including a late result after a reset), both AI adapters, the composition root and its flag, and the metrics against the observability standard. See [test/README.md](test/README.md).
+Seven layers, each with its own folder (see [test/README.md](test/README.md)).
+
+| Layer | Proves |
+|---|---|
+| `test/unit` | Domain, use cases, the stream state machine (including a late result after a reset), both AI adapters, the composition root and its flag, the TanStack readers, metrics against the observability standard, logs and spans in the SDK's in-memory collector |
+| Source scans (in `test/unit`) | Layer direction; no SDK re-implementation; no `console`, `@opentelemetry/*` or SDK telemetry import outside `infrastructure`; unique message keys |
+| `test/integration` | axe-core on every screen and error state (colour contrast is left to the browser suite) |
+| `test/contract` | The shell's menu links resolve, `./App` takes no props, one SDK version, the manifest entry's schema and integrity |
+| `test/e2e` | `<App />` in `MemoryRouter` (embedded), with injected dependencies where a test needs a scripted stream or a particular run |
+| `test/smoke` | The nginx image's headers, SPA rule, 404s and runtime config (`npm run test-smoke`) |
+| `test/browser` | The production build in Chromium, Firefox and WebKit under the image's CSP, and the remote loaded cross-origin with its integrity (`npm run test-browser`) |
+
+Smoke and browser are not part of `npm test`; CI runs them in the `smoke` and `browser` jobs of `ci.yml` ([ADR 0010](docs/architecture/adr/0010-test-layers-and-layer-scan.md)).
 
 ## Threat notes
 
@@ -216,7 +242,7 @@ Theme keys `appTheme` and `themeMode` are written through the platform SDK `stor
 | Access token | Held by the SDK. This remote never reads it, and a hand-written stream reader would need it |
 | `?aiCase=` | Honoured only after the standalone entry enables it. Inside the shell the URL cannot pick a fixture case |
 | Streamed text | Rendered as React text, never as HTML. A malformed frame is logged with the request id, never its content |
-| Idempotency key | A random UUID per intent, held in component state, not in storage or a URL |
+| Idempotency key | A UUID from the SDK's `newRequestId` per intent, held in component state, not in storage or a URL |
 | Theme preference | Stored with the SDK `storage('drafting')`. It is not a credential |
 | Mock data | Includes sample names and emails. They are not accounts |
 | Remote execution | The shell runs this bundle in the shell origin. A substituted `remoteEntry.js` is the shell's supply-chain problem; the manifest carries its SRI hash |
@@ -234,6 +260,8 @@ Recorded in [docs/architecture/adr/](docs/architecture/adr). In short:
 | Entities use R&G's vocabularies ([ADR 0009](docs/architecture/adr/0009-entities-follow-the-rg-contract.md)) | One four-value evidence tier, eight run statuses and five section states; a source is ranked, not graded |
 | Writes need `use:ai-drafting` ([ADR 0008](docs/architecture/adr/0008-use-ai-drafting-access.md)) | A preparator is a plain member; web-shell `v0.7.1` grants it to every role |
 | Evidence badge above content | The tier is visible before draft text on review and approval |
+| Server state through TanStack Query; the rest of the client stack stays the SDK ([ADR 0001](docs/architecture/adr/0001-platform-sdk-is-the-client-stack.md)) | `mfe-tender` and `mfe-dashboard` do the same; web-shell exempts only itself |
+| Layer rule held by a scan test, not `arch-lint` ([ADR 0010](docs/architecture/adr/0010-test-layers-and-layer-scan.md)) | A wrong import fails CI today |
 | Coverage script instead of a Vitest threshold | Same gate the shell and dashboard use, overridable with `COVERAGE_THRESHOLD` |
 
 ## Documentation

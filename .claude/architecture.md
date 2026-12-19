@@ -32,18 +32,20 @@ mfe-drafting/
 │   │   ├── api/generationStream.http.ts   real AI adapter + A-9 reader (snakeize / camelize)
 │   │   ├── api/retrievalSets.http.ts      R-5 reader (refuses a wrong shape)
 │   │   ├── fixtures/              snapshot.ts, draftingRepository.ts, generationStream.ts (scripted cases, flag switch), retrievalSets.ts (R-5 sets)
-│   │   ├── telemetry/metrics.ts   the only meter
+│   │   ├── telemetry/             metrics.ts (the only meter), logs.ts, traces.ts: all through the SDK
 │   │   └── storage/, configuration/standalone.ts, auth/signIn.ts
 │   └── shared/                    constants/app.ts (APP_ID), hooks/ (useDismiss, useFocusTrap), ui/themes.ts
 ├── test/
 │   ├── setup.ts                   fresh createTestPlatform per test, session reset
 │   ├── fixtures/platform.ts       startPlatform(), EDITOR grants
-│   ├── unit/                      app, application, domain, infrastructure, metrics, presentation, shared (+ main, draftingStore)
+│   ├── unit/                      app, application, domain, infrastructure, metrics, presentation, shared (+ main, draftingStore); layer-rules, no-sdk-duplicates, i18n-catalog
+│   ├── integration/ contract/     axe on every screen; the shell's links and the manifest entry
+│   ├── smoke/ browser/            the nginx image; Playwright in three engines (not part of npm test)
 │   └── e2e/                       app-flows, ask-ai, generation-states
 ├── docs/
 │   ├── lld/mfe-drafting-lld.md
 │   ├── architecture/              assessment.md, adr/0001–0009, mermaid/ (5 diagram sources, embedded in ARCHITECTURE.md)
-│   ├── observability/metrics.md
+│   ├── observability/metrics.md, logs-and-traces.md
 │   ├── pipeline/                  the intended CI and release map (only ci.yml exists)
 │   └── runbook-*.md
 ├── public/                        standalone only: logos, config/runtime.json (default SDK runtime config)
@@ -73,7 +75,7 @@ mfe-drafting/
 | `/problem` | `ProblemError`, `NetworkError`, `isProblemError`, `parseProblemBody` |
 | `/flags` | `getFlag('drafting.ai.live', false)` |
 | `/i18n`, `/nav`, `/auth`, `/config` | `registerNamespace`, `formatDate`, `navigate`, `slugFromPath`, `tryGetConfig` / `loadRuntimeConfig` |
-| `/metrics`, `/logging` | `getServiceMeter`, `getLogger` |
+| `/metrics`, `/logging`, `/tracing` | `getServiceMeter`, `getLogger`, `getTracer` / `withSpan`: only in `src/infrastructure/telemetry` and the HTTP adapters; everything else uses `DraftingTelemetry` |
 | `/storage` | theme keys under `storage('drafting')` |
 | `/testing` | `createTestPlatform`, `mockApi`, `mockProblem`, `mockSse` |
 
@@ -94,4 +96,6 @@ mfe-drafting/
 | Who may write | `src/presentation/features/useDraftingAccess.ts`, ADR 0008 |
 | Fixture sections, runs, approvals | `src/infrastructure/fixtures/snapshot.ts` |
 | A metric | `src/infrastructure/telemetry/metrics.ts` and `docs/observability/metrics.md` |
+| A log or a span | `DraftingTelemetry` (`log`, `span`), `src/infrastructure/telemetry/logs.ts` / `traces.ts`, and `docs/observability/logs-and-traces.md` |
+| A server-state read | A use case, then `useAsync(name, …)` or `useLoadable` (TanStack Query); a distinct `name` per read |
 | Which adapter runs | `src/app/providers/dependencies.ts` |

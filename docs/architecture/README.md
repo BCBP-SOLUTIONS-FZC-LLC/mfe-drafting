@@ -10,6 +10,6 @@ Mermaid sources for [ARCHITECTURE.md](../../ARCHITECTURE.md). Edit the `.mmd` fi
 | [mermaid/ai-adapters.mmd](mermaid/ai-adapters.mmd) | Drawer → session → port → fixture or real adapter, by flag |
 | [mermaid/generation-stream.mmd](mermaid/generation-stream.mmd) | The stream state machine |
 | [assessment.md](assessment.md) | Constitution assessment, violations, roadmap |
-| [adr/](adr/) | Accepted decisions for this remote (0001–0009) |
+| [adr/](adr/) | Accepted decisions for this remote (0001–0010) |
 
 The low-level design is [docs/lld/mfe-drafting-lld.md](../lld/mfe-drafting-lld.md).

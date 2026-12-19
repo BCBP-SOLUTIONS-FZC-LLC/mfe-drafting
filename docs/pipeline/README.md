@@ -2,7 +2,7 @@
 
 How GitHub Actions builds, tests, and publishes `mfe-drafting`. Workflows live in [`.github/workflows/`](../../.github/workflows). Scripts they call live in [`.github/scripts/`](../../.github/scripts).
 
-Six workflow files, the same layout as `mfe-operator` (no Playwright job, `arch-lint` or bundle budget yet). Markdown-only pushes and pull requests skip `ci.yml` (`paths-ignore: '**.md'`). A commit that also touches code still runs.
+Six workflow files, the same layout as `mfe-operator` (a `browser` job runs `npm run test-browser` in Playwright's image, and `smoke` runs `npm run test-smoke` against the built image). `validate-quality` also runs `npm run arch-lint` and `npm run typecheck`, and `validate-test` the bundle budget. Markdown-only pushes and pull requests skip `ci.yml` (`paths-ignore: '**.md'`). A commit that also touches code still runs.
 
 | Workflow | When | What it decides |
 |---|---|---|

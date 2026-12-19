@@ -8,6 +8,10 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Added
 
+- A mock Retrieval & Generation API for the local stack: `scripts/mock-rg-api.mjs` (plain Node, in memory, the fixtures' ids) serves runs and their actions, artefacts and versions, section text, sources, search, users, the stream ticket and the three AI streams (the prompt picks the case: quota, missing input, error frame, drop, refusal, supported, fact conflict). `docker-compose.yml` runs it as `mock-rg` behind the gateway, with `config/runtime.compose.json` turning `drafting.ai.live` on, so the page reads it through the real adapters. `test/unit/mock` passes every response through the adapters' own mappers.
+- `docker-compose.yml` and `dev/envoy/envoy.yaml`: the production image behind a local Envoy gateway (`envoyproxy/envoy:v1.34.1`, as in mfe-tender and mfe-operator) on loopback port 18084. `/api/*` goes to the mock Retrieval & Generation (SSE verified frame by frame, no overall timeout, 120 s idle), `/otel/*` answers 204, everything else goes to the image. Read-only filesystem, no capabilities, `config/runtime.local.json` mounted as the runtime config, a `/healthz` healthcheck.
+- Test layers modelled on web-shell: architecture guards (`layer-rules`, `no-sdk-duplicates`, `i18n-catalog`), axe accessibility over every screen (`test/integration`), the shell-link and manifest-entry contract (`test/contract`), nginx image smoke (`test/smoke`) and a Chromium/Firefox/WebKit suite under the image's headers (`test/browser`).
+
 - LLM screens from the LLM Product and Screen Spec v0.6.1 and `llm_swagger/`, all on fixture adapters until `drafting.ai.live` is on:
   - **C18 Ask and search** at `/drafting/ask` and `/drafting/tenders/:tenderId/ask`: R-2 answers with badge-first verdicts, refusal card, clickable citations, in-memory history and "Copy with citations"; R-1 search with degraded (206), insufficient and refinement (`prior_refinement`) states.
   - **C9c Generated versions and evidence** at `/drafting/tenders/:tenderId/sections/:sectionRef/versions`: A-2 list, A-3 detail, A-9 text with a word diff against the previous section version. **C10** shows the evidence roll-up (lowest section named; any Not graded section makes it Not graded).
@@ -18,6 +22,14 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Changed
 
+- Reads retry once after a fault that may pass (a network error or a 5xx), never after a 4xx answer (`createQueryClient`). The query cache is emptied when the workspace in the URL changes without the remote remounting (`WorkspaceCacheGuard`), so a draft read in one workspace is never shown in another.
+- CI follows mfe-tender: a `browser` job (Playwright's image, Chromium, Firefox and WebKit, gating push and in the PR summary), the smoke suite run against the built image from `smoke-tests.sh`, and Node 26 everywhere (`.nvmrc`, the workflows, and the Dockerfile builder `node:26-bookworm` pinned to its current digest, replacing the non-LTS `node:25`).
+- The telemetry port uses the SDK's `Span` and `Tracer` types instead of a local copy of the span interface. `assessment.md` records three more places checked against the SDK and kept on purpose (frame parsing, the in-flight replay wait, the gateway envelope).
+- Brought over web-shell's remaining quality tooling: `.dependency-cruiser.cjs` with `npm run arch-lint` (and `test/unit/arch-lint.test.ts`), `tsconfig.test.json` with `npm run typecheck` (the first run found 21 type errors in tests, now fixed; `test/fixtures/api.ts` types async `mockApi` handlers), `test/unit/hardcoded-text.test.ts`, `.github/scripts/bundle-budget.mjs` (`npm run budget`) and `docs/architecture/adr/README.md`. `validate-quality` runs `arch-lint` and `typecheck`; `validate-test` runs the budget. `dependency-cruiser` is a new dev dependency.
+- Reuse of the platform SDK: the character counters use `formatNumber` (not `toLocaleString('en')`), and idempotency keys use `newRequestId` (not `crypto.randomUUID`). `no-sdk-duplicates` also fails on `Intl.*Format`, `toLocale*String`, `crypto.randomUUID`, own online detection and own token or request-id headers.
+- Logs, metrics and traces all go through the platform SDK, behind the `DraftingTelemetry` port: it gains `log` and `span`. New spans `drafting.screen.load`, `drafting.run.read`, `drafting.search` and `drafting.ai.stream`; three swallowed read failures are now logged; the presentation layer no longer imports the SDK logger. A test fails on `console`, `@opentelemetry/*` or an SDK telemetry import outside `infrastructure`. See `docs/observability/logs-and-traces.md`.
+- Metrics: `portal_drafting_screen_loads_total` and `portal_drafting_screen_load_duration_seconds` also cover the C11 run read (`screen="run"`, polling counts as `refresh`), R-1 search (`search`) and the C9c artefact read (`versions`). No new metric name; the label value set grows from 6 to 9 screens. `docs/observability/metrics.md` is updated.
+- Server state is read through TanStack Query (`@tanstack/react-query`), as `mfe-tender` and `mfe-dashboard` do: `useAsync` and `useLoadable` are queries, one `QueryClient` per mount. Behaviour is unchanged; call sites that read the same thing now share a fetch. ADR 0001 is amended.
 - Docs name web-shell `0.8.1` as the current shell (SDK still `1.0.0-alpha.12`). Writes still need `0.7.1`+; the quota notice's Buy tokens and Upgrade buttons need `0.8.0`+, which grants `manage:subscription` and `change:plan`.
 
 - R-3 and A-6 pass `firstByteTimeoutMs: 45_000` (R&G's stream deadline is 40 s, above the SDK's 35 s default); R-2 keeps the default.
@@ -33,6 +45,7 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Fixed
 
+- Section workspace: the centre column was a second `<main>` inside the page's; it is a `<div>`, and the two side `<aside>`s are labelled.
 - A replayed regeneration no longer calls A-9 with the artefact version number (A-9 wants the section version); it shows "nothing to insert" until R&G puts the section version on the verdict.
 - Image: `apk upgrade` on the pinned nginx base so the Trivy gate passes (pcre2, busybox, libtiff, zlib had fixes the base lacked).
 
@@ -43,6 +56,7 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Documentation
 
+- README, ARCHITECTURE, CONTRIBUTING, the LLD, `test/README.md`, `.claude/` guidance and the docs indexes follow the new test layers, TanStack Query, the telemetry port (logs, metrics, traces through the SDK only), the SDK-reuse guards and ADR 0010, in the shape of web-shell's docs: a recipe per kind of change, the tests that protect the contract, and what runs in CI and what runs locally.
 - Added the low-level design (`docs/lld`) and the `.claude/` guidance folder. README, ARCHITECTURE, the diagrams, the assessment, test README, CONTRIBUTING and VERSIONING now match the code: `./App` takes no props, the shell draws the frame, the AI streams and the `drafting.ai.live` flag, ADRs 0007–0009 (0004 superseded).
 
 ### Changed

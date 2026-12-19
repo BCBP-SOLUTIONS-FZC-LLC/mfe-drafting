@@ -8,6 +8,9 @@
 | `npm ci` | Install from the lockfile |
 | `npm run dev` | Dev server, port 5004 (`strictPort`), CORS open for the shell, no HMR or live reload: reload the shell by hand |
 | `npm test` | Vitest once |
+| `npm run test-unit` / `test-integration` / `test-contract` / `test-e2e` | One Vitest layer |
+| `npm run test-smoke` | GET-only checks of a served image; `SMOKE_BASE_URL=http://127.0.0.1:18080` (see `test/smoke/README.md`) |
+| `npm run test-browser` | Playwright, three engines, on `dist/`: `npm run build` first; `-- --project=webkit` for one |
 | `npm run test:coverage` | With the v8 report |
 | `npm run test:ci` | Coverage + the 95% gate; what CI runs |
 | `npm run lint` | ESLint (platform rules, React hooks) |
@@ -29,7 +32,7 @@ Port 5004 may already be taken on this machine by another process; preview on an
 
 ## CI (`.github/workflows/`)
 
-Copied from `mfe-operator` and retargeted; it has no Playwright job, `arch-lint` or bundle budget yet (this repo has none of them).
+Copied from `mfe-operator` and retargeted; it adds a `browser` job (Playwright's image, three engines) and runs the smoke suite inside `smoke`. `validate-quality` runs `arch-lint` and `typecheck`; `validate-test` runs the bundle budget.
 
 | Job (check) | Gate |
 |---|---|

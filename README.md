@@ -13,6 +13,8 @@ Section drafting, AI assist, approval/sign, and automated generation remote for 
 | AI streams (Ask AI) | Built behind the `GenerationStream` port. **Fixture adapter by default.** The real adapter (Retrieval & Generation through `ApiClient.stream()`) is used only when the runtime flag `drafting.ai.live` is `true` |
 | Evidence, run and section vocabularies | Follow the R&G contract (evidence tier, eight run statuses, five section states). See [docs/lld](docs/lld/mfe-drafting-lld.md) §6 |
 | Write access | `use:ai-drafting` and not read-only. Needs **web-shell `v0.7.1` or later** in the environment |
+| Server state, logs, metrics, traces | TanStack Query for reads ([ADR 0001](docs/architecture/adr/0001-platform-sdk-is-the-client-stack.md) amendment). Logs, metrics and traces go only through the platform SDK, behind the `DraftingTelemetry` port ([docs/observability](docs/observability/logs-and-traces.md)) |
+| Tests | Unit, integration (axe), contract, e2e, smoke (nginx image) and a Chromium / Firefox / WebKit browser suite; layer and SDK-reuse guards in CI ([ADR 0010](docs/architecture/adr/0010-test-layers-and-layer-scan.md)). Smoke and browser run in CI (`smoke` and `browser` jobs) and locally |
 | CI | The `mfe-operator` pipeline: test, quality, OWASP, image, Trivy, smoke, publish, release. Not yet run on GitHub (billing) or required on `main` |
 
 Open items and the assumptions to confirm before turning `drafting.ai.live` on: [LLD §15](docs/lld/mfe-drafting-lld.md#15-open-items).
@@ -23,7 +25,7 @@ Open items and the assumptions to confirm before turning `drafting.ai.live` on: 
 |---|---|
 | `src/app/App.tsx` | Exposed `./App`. Takes no props. Relative routes when a router already exists, otherwise its own `BrowserRouter` |
 | `src/app/layouts/PageLayout.tsx` | The page outlet and an error boundary. No navigation, header or user menu: the shell draws them |
-| `src/app/providers/dependencies.ts` | Composition root. Binds use cases, telemetry and the AI adapters (fixture or real, by flag) |
+| `src/app/providers/dependencies.ts` | Composition root. Binds use cases, telemetry and the AI adapters (fixture or real, by flag). `App.tsx` also provides the one TanStack `QueryClient` |
 | `src/presentation/pages/DraftingHomePage.tsx` | Overview, links into C9–C11 |
 | `src/presentation/pages/SectionWorkspacePage.tsx` | C9 draft/review workspace, unsupported claims, gaps, version conflict |
 | `src/presentation/components/drafting/AskAiDrawer.tsx` | C9a Ask AI: draft, improve, question, regenerate. Streams, verdict, Insert / Replace |
@@ -31,7 +33,7 @@ Open items and the assumptions to confirm before turning `drafting.ai.live` on: 
 | `src/presentation/pages/SourcesPage.tsx` | C9b: the ranked sources of a retrieval set (R-5) |
 | `src/presentation/pages/GenerationDashboardPage.tsx` | C11 outline approval, run status, section states, quota pause |
 | `src/application/use-cases/generation.ts` | `GenerationSession`: the stream state machine (framework-free) |
-| `src/application/ports/` | `generationStream`, `artefactContent`, `retrievalSets`, `telemetry` |
+| `src/application/ports/` | `generationStream`, `artefactContent`, `retrievalSets`, `telemetry` (metrics, `log`, `span`) |
 | `src/infrastructure/api/generationStream.http.ts` | The real adapter over `ApiClient.stream()` and A-9 / A-7 |
 | `src/infrastructure/fixtures/` | Session fixtures (`snapshot.ts`, `draftingRepository.ts`) and the scripted AI streams (`generationStream.ts`) |
 | `nginx/default.conf` | Static host for the production image |
@@ -101,12 +103,12 @@ Write buttons use `useDraftingAccess`: `use:ai-drafting` and a workspace that is
 
 ```
 src/app/                         composition root: App.tsx, bootstrap/, routes/, layouts/PageLayout, providers/, configuration/ (i18n, locales/en.json), styles/
-src/presentation/                pages/, components/drafting/, features/ (data hooks, useDraftingAccess, useGenerationSession), theme/, dependencies.tsx
+src/presentation/                pages/, components/ (ask, drafting), features/ (useAsync and useLoadable over TanStack Query, useRun, useSearch, useDraftingAccess, useGenerationSession), theme/, dependencies.tsx
 src/application/                 use-cases/ (drafting, generation), ports/ (generationStream, artefactContent, retrievalSets, telemetry)
 src/domain/                      entities/ (drafting, generation), rules/section.ts, repositories/ (DraftingRepository contract)
-src/infrastructure/              api/ (real AI adapter), fixtures/, telemetry/metrics.ts, storage/, configuration/standalone.ts, auth/signIn.ts
+src/infrastructure/              api/ (real adapters), fixtures/, telemetry/ (metrics, logs, traces), storage/, configuration/standalone.ts, auth/signIn.ts
 src/shared/                      constants/, hooks/ (useDismiss, useFocusTrap), ui/themes.ts
-test/                            unit/ (app, application, domain, infrastructure, metrics, presentation, shared), e2e/, fixtures/
+test/                            unit/ (app, application, domain, infrastructure, metrics, presentation, shared, plus the source scans), integration/ (axe), contract/, e2e/, smoke/, browser/ (Playwright), fixtures/
 docs/                            lld/, architecture/ (ADRs, assessment, mermaid), observability/, pipeline/, runbooks
 .claude/                         guidance for Claude Code (CLAUDE.md, architecture.md, operations.md)
 rsbuild.config.ts, nginx/default.conf, Dockerfile
@@ -114,7 +116,7 @@ rsbuild.config.ts, nginx/default.conf, Dockerfile
 
 ## Local setup
 
-Node **22**. The `@bcbp-solutions-fzc-llc/*` packages come from GitHub Packages, so you need a token with `read:packages`. From this directory:
+Node **26** (`.nvmrc`; `engines` stays `>=22`). The `@bcbp-solutions-fzc-llc/*` packages come from GitHub Packages, so you need a token with `read:packages`. From this directory:
 
 ```bash
 export NODE_AUTH_TOKEN=$(gh auth token)   # after: gh auth refresh -s read:packages
@@ -134,7 +136,13 @@ The shell, when you want them together, loads this remote from `http://localhost
 | `npm run dev` | Rsbuild on port 5004 |
 | `npm run build` | `tsc`, empty `dist/`, both Rsbuild environments, the manifest entry |
 | `npm run lint` | ESLint (platform rules) |
+| `npm run typecheck` | `tsc` over `src/` and `test/` (`tsconfig.test.json`) |
+| `npm run arch-lint` | dependency-cruiser: every dependency in `src/` declared in `.dependency-cruiser.cjs` |
+| `npm run budget` | Gzip size budget on `dist/` (run `npm run build` first) |
 | `npm test` | Vitest once |
+| `npm run test-unit`, `test-integration`, `test-contract`, `test-e2e` | One layer of Vitest |
+| `npm run test-smoke` | The served image or a deployment, GET only; needs `SMOKE_BASE_URL` ([test/smoke](test/smoke/README.md)) |
+| `npm run test-browser` | Playwright in three engines on `dist/`; run `npm run build` first ([test/browser](test/browser/README.md)) |
 | `npm run test:coverage` | Vitest with the v8 report |
 | `npm run test:ci` | Coverage plus the 95% gate (`.github/scripts/coverage-gate.mjs`) |
 | `npm run hooks:install` | Copy `.githooks/pre-commit` into `.git/hooks` |
@@ -144,10 +152,15 @@ The shell, when you want them together, loads this remote from `http://localhost
 
 Vitest 5, happy-dom, Testing Library. Tests live in `test/`, not `src/` ([ADR 0002](docs/architecture/adr/0002-tests-stay-outside-src.md)). See [test/README.md](test/README.md).
 
-| Directory | What it exercises |
-|---|---|
-| `test/unit` | Domain rules, use cases, the stream state machine, both AI adapters (the real one against the SDK's `mockApi` / `mockSse`), the composition root and flag, metrics against the observability standard, standalone bootstrap |
-| `test/e2e` | The embedded `App`: overview, C9 workspace, Ask AI (every scripted case and the requests it sends), C10 approve/MFA, C11 run statuses and section states |
+| Layer | Path | What it exercises |
+|---|---|---|
+| Unit | `test/unit` | Domain rules, use cases, the stream state machine, both AI adapters (the real one against the SDK's `mockApi` / `mockSse`), the composition root and flag, TanStack readers, metrics, logs and traces against the SDK's in-memory collector, standalone bootstrap |
+| Source scans | `test/unit/layer-rules`, `no-sdk-duplicates`, `i18n-catalog` | Every import points the right way; nothing reimplements an SDK export (formatting, ids, storage, logging); no `console`, `@opentelemetry/*` or SDK telemetry import outside `infrastructure`; no duplicate message key |
+| Integration | `test/integration` | axe-core over every screen and error state |
+| Contract | `test/contract` | What web-shell relies on: the Drafting sub-menu links resolve, `./App` takes no props, the SDK packages share one version, `dist/remote-manifest-entry.json` matches its schema and integrity |
+| End to end | `test/e2e` | The embedded `App`: overview, C9 workspace, C9a Ask AI (every scripted case and the requests it sends), C9c versions, C10 approve/MFA, C11 run statuses and section states, C18 |
+| Smoke | `test/smoke` | The nginx image: document and CSP, the SPA rule, `remoteEntry.js` headers, immutable assets, 404 paths, runtime config |
+| Browser | `test/browser` | The production build in Chromium, Firefox and WebKit under the image's headers; the remote loaded cross-origin with its integrity, as the shell does |
 
 The gate requires **95%** statements, branches, functions, and lines on `src/**/*.{ts,tsx}`. Thresholds are not in the Vitest config. `COVERAGE_THRESHOLD` overrides the gate locally.
 
@@ -168,15 +181,23 @@ docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -t mfe-drafting:dev .
 docker run --rm -p 18084:8080 mfe-drafting:dev
 ```
 
+Or with Compose (`docker-compose.yml`: the same image behind a local Envoy gateway, `dev/envoy/envoy.yaml`, on loopback port 18084; `/api/*` goes to a mock Retrieval & Generation (`scripts/mock-rg-api.mjs`, with `drafting.ai.live` on through `config/runtime.compose.json`; type "quota", "missing", "error", "drop", "refuse", "supported" or "conflict" in a prompt to get that case) with streaming unbuffered, `/otel/*` answers 204, the rest goes to the image; read-only filesystem, no capabilities, `config/runtime.local.json` mounted as the runtime config, a `/healthz` healthcheck):
+
+```bash
+export NODE_AUTH_TOKEN=$(gh auth token)
+docker compose up --build -d      # then http://127.0.0.1:18084/drafting
+docker compose down
+```
+
 `GET http://127.0.0.1:18084/healthz` returns `ok`. Map host port **18084** when something else already uses 8080.
 
-Bases are digest-pinned in the Dockerfile (`node:25-bookworm`, `nginxinc/nginx-unprivileged`). The process runs as uid **101**. `dist/` is build output: it is git-ignored.
+Bases are digest-pinned in the Dockerfile (`node:26-bookworm`, `nginxinc/nginx-unprivileged`). The process runs as uid **101**. `dist/` is build output: it is git-ignored.
 
 Published name (when CI is wired): `ghcr.io/bcbp-solutions-fzc-llc/mfe-drafting`. A Git tag `v0.1.0` becomes the image tag `0.1.0` (no `v`). See [VERSIONING.md](VERSIONING.md).
 
 ## CI
 
-Same pipeline as `mfe-operator` (`.github/workflows/`), without the Playwright job and the `arch-lint` and bundle-budget steps this repo does not have yet. Details: [docs/pipeline/README.md](docs/pipeline/README.md).
+Same pipeline as `mfe-operator` (`.github/workflows/`), with a `browser` job (Chromium, Firefox and WebKit in Playwright's image) and the smoke suite run against the built image inside `smoke`. `validate-quality` also runs `arch-lint` and the test-and-source typecheck, and `validate-test` the bundle budget (`npm run budget`). Details: [docs/pipeline/README.md](docs/pipeline/README.md).
 
 | Workflow | Gate |
 |---|---|
@@ -197,6 +218,7 @@ Sign-in, token storage, Tender C1–C8 / C12–C17, loading other remotes, and t
 ## Related docs
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
+- [docs/observability/](docs/observability/metrics.md): metrics, [logs and traces](docs/observability/logs-and-traces.md)
 - [docs/lld/mfe-drafting-lld.md](docs/lld/mfe-drafting-lld.md): the contract, domain model, AI stream, open items
 - [CHANGELOG.md](CHANGELOG.md)
 - [docs/README.md](docs/README.md)

@@ -105,7 +105,7 @@ src/
 └── shared/                      constants/app.ts (APP_ID), hooks/ (useDismiss, useFocusTrap), ui/themes.ts
 ```
 
-**Layer rule.** `app` → `presentation` → `application` → `domain`; `infrastructure` implements the domain's repository contract and the application's ports; `shared` depends on nothing of ours. Pages get dependencies from `useDependencies()` and never import infrastructure. Business rules sit in `domain/rules`, use cases in `application/use-cases` (no React or browser). No `arch-lint` tool enforces this yet.
+**Layer rule.** `app` → `presentation` → `application` → `domain`; `infrastructure` implements the domain's repository contract and the application's ports; `shared` depends on nothing of ours. Pages get dependencies from `useDependencies()` and never import infrastructure. Business rules sit in `domain/rules`, use cases in `application/use-cases` (no React or browser). `npm run arch-lint` (dependency-cruiser) and `test/unit/layer-rules.test.ts` enforce this.
 
 ## 4. Runtime contract with the shell
 
@@ -318,7 +318,7 @@ Route templates start at `/v1/…`; the client's base URL is `/api`. The request
 
 ## 10. Observability
 
-All metrics go through the SDK's `getServiceMeter`, defined in `src/infrastructure/telemetry/metrics.ts` and listed in [docs/observability/metrics.md](../observability/metrics.md). `test/unit/metrics` checks them against the observability standard. Tier 3, prefix `portal_drafting_`.
+Logs, metrics and traces go through the platform SDK only, behind the `DraftingTelemetry` port ([logs and traces](../observability/logs-and-traces.md)); a test fails on `console`, `@opentelemetry/*` or an SDK telemetry import outside `infrastructure`. Traces: `drafting.screen.load`, `drafting.run.read`, `drafting.search`, `drafting.ai.stream`. All metrics go through the SDK's `getServiceMeter`, defined in `src/infrastructure/telemetry/metrics.ts` and listed in [docs/observability/metrics.md](../observability/metrics.md). `test/unit/metrics` checks them against the observability standard. Tier 3, prefix `portal_drafting_`.
 
 | Metric | Labels |
 |---|---|
@@ -350,9 +350,14 @@ Vitest 5, happy-dom, Testing Library. Tests live in `test/`. Use `startPlatform(
 | `test/unit/infrastructure` | The http adapter (frames, snake_case, A-9, A-7, malformed frames), the fixture adapter and the flag switch, standalone config |
 | `test/unit/app` | The composition root and `useGenerationSession` |
 | `test/unit/metrics` | The standard, the inventory doc, the recorded points |
+| `test/unit/layer-rules`, `no-sdk-duplicates`, `i18n-catalog` | Source scans: layer direction, no SDK re-implementation, telemetry only through the SDK, unique message keys |
+| `test/unit/presentation`, `infrastructure/telemetry` | The TanStack readers (`useAsync`, `useLoadable`), `useRun`, `useSearch`, and logs and spans in the SDK's in-memory collector |
+| `test/integration` | axe on every screen and error state |
+| `test/contract` | The shell's menu links, `./App` without props, one SDK version, the manifest entry |
+| `test/smoke`, `test/browser` | The nginx image; Playwright in three engines on the production build ([ADR 0010](../architecture/adr/0010-test-layers-and-layer-scan.md)) |
 | `test/e2e` | Overview, C9, Ask AI (every scripted case, validation, the requests sent, Insert / Replace / Regenerate, a11y status), clickable markers and claim sources, C9b, C10, C11 (every run status, section state and failure reason), access |
 
-The gate is **95%** statements, branches, functions and lines (`.github/scripts/coverage-gate.mjs`). Current: statements 98.9%, branches 97.1%.
+The gate is **95%** statements, branches, functions and lines (`.github/scripts/coverage-gate.mjs`). Current: statements 98.8%, branches 96.1%.
 
 ## 13. Build, image and CI
 
@@ -375,5 +380,5 @@ No tokens are read or stored. The SDK sends the token only to the page's own ori
 | 8 | Disclaimer text | LLM-FE-Q9: Tender resolves `disclaimerRef`; only the ref is shown |
 | 9 | Outline editor, Cancel, Resume (W-3 to W-7) | The API; the outline version is not sent on approve |
 | 10 | Domain Profile labels for section types | Tender; types are shown as plain words |
-| 11 | CI extras | `arch-lint` (dependency-cruiser), a bundle budget, the Playwright and axe job; secret `NVD_API_KEY`; making the checks required on `main` |
-| 12 | Browser journeys | Playwright and axe, as in `mfe-dashboard` |
+| 11 | CI extras | Secret `NVD_API_KEY`; making the checks required on `main` |
+| 12 | Browser journeys | Playwright covers the production build and the cross-origin load; sign-in and the C9 / C10 / C11 journeys need the shell and an API. axe runs in `test/integration`; one browser contrast defect (white on `#8b5cf6`, the approval link) is `test.fail()` until fixed |
