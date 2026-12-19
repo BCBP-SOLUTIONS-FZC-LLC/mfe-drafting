@@ -84,6 +84,8 @@ export type ApprovalRecord = {
   signatureAvailable: boolean
   /** Set when approve-and-sign completes in this session. */
   signed: boolean
+  /** The R&G artefact behind the Deliverable, when Tender has linked one: the evidence summary reads its sections. */
+  artefactId?: string
 }
 
 /** Run status as W-2 returns it (LLM spec §2.5). Eight values, never mixed with section state or evidence tier. */

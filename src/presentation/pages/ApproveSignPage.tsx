@@ -6,8 +6,47 @@ import { DraftingDialog } from '../components/drafting/DraftingDialog'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
 import { EvidenceTierBadge, MessageBanner, PageHeader, Panel, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
 import { useDependencies } from '../dependencies'
+import { ProblemNotice } from '../components/drafting/ProblemNotice'
+import { listAllSections } from '../../application/use-cases/versionText'
+import { rollupTier } from '../../domain/rules/evidence'
+import { useAsync } from '../features/useAsync'
+import { useRefetchOnFocus } from '../features/useRefetchOnFocus'
 import { useApproval } from '../features/useDraftingData'
 import { useDraftingAccess } from '../features/useDraftingAccess'
+
+const humanise = (s: string) => {
+  const spaced = s.replace(/_/g, ' ')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+/**
+ * C10's AI evidence summary (LLM spec §2.3): the roll-up of the section tiers of the Deliverable's artefact, read
+ * from A-4. Any section that is not graded makes the whole roll-up "Not graded"; nothing here calls A-8.
+ */
+function AiRollup({ artefactId }: { artefactId: string }) {
+  const t = useT(APP_ID)
+  const { stored } = useDependencies()
+  const sections = useAsync((signal) => listAllSections(stored, artefactId, signal), artefactId)
+  useRefetchOnFocus(sections.reload)
+  if (sections.error !== undefined && !sections.data) {
+    return <ProblemNotice error={sections.error} context={{ op: 'read' }} onRetry={sections.reload} />
+  }
+  if (!sections.data) return <p className="m-0 text-xs text-aura-muted">{t('common.loading')}</p>
+  const roll = rollupTier(sections.data, (s) => s.evidenceTier)
+  const lowest = roll.lowest ? humanise(roll.lowest.sectionType) : undefined
+  const tier = t(`tier.${roll.tier}`)
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-aura-muted">{t('approve.llmEvidence')}</dt>
+      <dd className="m-0 flex items-center gap-2">
+        <EvidenceTierBadge tier={roll.tier} />
+        <span className="text-xs text-aura-muted">
+          {roll.tier === 'SUPPORTED' || !lowest ? null : t('approve.llmRollup', { tier, section: lowest })}
+        </span>
+      </dd>
+    </div>
+  )
+}
 
 export default function ApproveSignPage() {
   useRouteTemplate('/t/:slug/drafting/approve/:deliverableId')
@@ -75,6 +114,7 @@ export default function ApproveSignPage() {
               <dt className="text-aura-muted">{t('approve.openGaps')}</dt>
               <dd className="m-0 font-semibold">{record.openGaps}</dd>
             </div>
+            {record.artefactId ? <AiRollup artefactId={record.artefactId} /> : null}
           </dl>
         </Panel>
 
