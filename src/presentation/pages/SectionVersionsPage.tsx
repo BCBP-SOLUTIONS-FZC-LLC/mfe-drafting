@@ -12,7 +12,7 @@ import { PageHeader, Panel, SecondaryButton } from '../components/drafting/ui'
 import { VersionEvidence, VersionRow } from '../components/drafting/Versions'
 import { useDependencies } from '../dependencies'
 import { useAsync } from '../features/useAsync'
-import { useSection } from '../features/useDraftingData'
+import { useSectionByRef } from '../features/useDraftingData'
 import { useRefetchOnFocus } from '../features/useRefetchOnFocus'
 import { useUserNames } from '../features/useUserName'
 
@@ -68,8 +68,8 @@ function useVersionPages(artefactId: string) {
 
 export default function SectionVersionsPage() {
   const t = useT(APP_ID)
-  const { sectionRef = '' } = useParams()
-  const section = useSection(sectionRef)
+  const { tenderId = '', sectionRef = '' } = useParams()
+  const section = useSectionByRef(tenderId, sectionRef)
   const record = section.data
   const artefactId = record?.aiProvenance?.artefactId
 
@@ -79,7 +79,7 @@ export default function SectionVersionsPage() {
       section={t('versions.title')}
       subtitle={record?.sectionName}
       actions={
-        <Link to={`/drafting/sections/${encodeURIComponent(sectionRef)}`} className="text-sm text-aura-primary no-underline">
+        <Link to={`/drafting/tenders/${encodeURIComponent(tenderId)}/sections/${encodeURIComponent(sectionRef)}`} className="text-sm text-aura-primary no-underline">
           {t('versions.back')}
         </Link>
       }

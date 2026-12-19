@@ -45,7 +45,7 @@ function repo(withArtefact = true) {
   return r
 }
 
-function open(reads: Artefacts, drafting = repo(), path = versionsPath('tender-1', 'sec-exec')) {
+function open(reads: Artefacts, drafting = repo(), path = versionsPath('tender-1', 'executive_summary')) {
   return render(
     <DependenciesProvider value={createDependencies({ drafting, artefactReads: reads })}>
       <MemoryRouter initialEntries={[path]}>
@@ -263,7 +263,7 @@ describe('C9c generated versions', () => {
   })
 
   it('shows "not found" for an unknown section and an empty list for an artefact with no versions', async () => {
-    const { unmount } = open(artefacts(), repo(), versionsPath('tender-1', 'sec-nope'))
+    const { unmount } = open(artefacts(), repo(), versionsPath('tender-1', 'nope'))
     expect(await screen.findByText('This section was not found.')).toBeInTheDocument()
     unmount()
     open(artefacts({ listVersions: () => Promise.resolve({ items: [], total: 0, limit: 20, offset: 0 }) }))
