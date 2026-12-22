@@ -8,6 +8,7 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Changed
 
+- Local development: `docker-compose.yml` serves the image and, with the `ai` profile, runs R&G with local models; `dev/ai/` seeds fictional sample documents. `DRAFTING_AI_LOCAL=1` connects the dev server's Ask AI to it. Nothing here is part of a build.
 - Docs name web-shell `0.8.1` as the current shell (SDK still `1.0.0-alpha.12`). Writes still need `0.7.1`+; the quota notice's Buy tokens and Upgrade buttons need `0.8.0`+, which grants `manage:subscription` and `change:plan`.
 
 - R-3 and A-6 pass `firstByteTimeoutMs: 45_000` (R&G's stream deadline is 40 s, above the SDK's 35 s default); R-2 keeps the default.
@@ -28,6 +29,10 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ### Added
 
+- Dev server only: the standalone page grants write access with `?canWrite=1`. No build includes it.
+- The C9 section text is editable (TipTap): a page view with a formatting toolbar, undo, redo and word count, in draft mode with write access. It opens and downloads `.docx` files, converted in the browser. Headings, lists, tables, marks and alignment last for the session only (Tender has no format for them yet), and there is no drafting API, so no edit survives a reload. **Discard Mine** restores the text as last saved.
+- Section workspace layout: the section is a document page; Ask AI is a docked panel beside it (no overlay, the page stays usable), switching with Sources and comments. Verified AI text also shows in the document, with **Accept** and **Reject**; Accept needs the same weak-evidence confirmation as Insert.
+- Select text in the section editor to **Ask about this**, **Rewrite**, **Shorten**, **Expand** or give a custom instruction; **Replace selection** or **Insert below** after the verdict, and nothing is written if the selected text changed. R&G has no passage route, so the passage travels in the R-2 question or R-3 instruction (unconfirmed for a live backend). A changed body shows **Edited, not re-checked** beside its evidence tier.
 - C9b "Why these sources" at `/drafting/sources/:retrievalSetId` (`?chunk=` highlights a row), and clickable citation markers in the Ask AI drawer. Reads R-5 `GET /v1/retrieval-sets/:id` through a new `RetrievalSets` port (fixture by default, the SDK client when `drafting.ai.live` is on), cached per session. After the verdict a `[c-NN]` marker opens its source when R&G sends `citation_map` (inert without it); verified claims open their (corrected) chunks either way; a missing, purged or unreadable source shows its own state. `SourceCard` and `SourceList` are reusable. New screen label `sources` on the screen-load metrics. Closes LLD open item #7. R-5 is not deployed yet.
 - CI and release pipeline, modelled on `mfe-operator`: `ci.yml`, `validate-test`, `validate-quality`, `validate-dependencies` (OWASP), `changelog-check`, `release.yml`, the scripts they call, CODEOWNERS, Dependabot, issue and PR templates, `.trivyignore`, `.gitattributes`.
 

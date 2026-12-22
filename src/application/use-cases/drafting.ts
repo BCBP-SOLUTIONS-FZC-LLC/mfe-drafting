@@ -1,5 +1,6 @@
 import type { AiProvenance } from '../../domain/entities/generation'
 import type { DraftingRepository, LoadOptions } from '../../domain/repositories'
+import type { RichNode } from '../../domain/entities/richText'
 
 export class ListSectionsUseCase {
   private readonly drafting: DraftingRepository
@@ -102,6 +103,12 @@ export class ChangeSectionUseCase {
   }
   viewVersion(id: string, version: number) {
     this.drafting.setViewingVersion(id, version)
+  }
+  editBody(id: string, content: RichNode) {
+    this.drafting.editBody(id, content)
+  }
+  markPassage(id: string, provenance: AiProvenance) {
+    this.drafting.markPassage(id, { ...provenance, passage: true })
   }
   insertParagraph(id: string, text: string, provenance?: AiProvenance) {
     this.drafting.insertParagraph(id, text, provenance)

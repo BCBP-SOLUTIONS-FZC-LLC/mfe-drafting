@@ -13,6 +13,8 @@ import {
 } from '../../application/use-cases/drafting'
 import { getFlag } from '@bcbp-solutions-fzc-llc/frontend-sdk/flags'
 import { createApiClient } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
+import type { DocumentFiles } from '../../application/ports/documentFiles'
+import { docxFiles } from '../../infrastructure/files/docx'
 import type { ArtefactContent } from '../../application/ports/artefactContent'
 import type { RetrievalSets } from '../../application/ports/retrievalSets'
 import { RetrievalSetCache } from '../../application/use-cases/retrievalSets'
@@ -40,6 +42,7 @@ export type Infrastructure = {
   artefacts: ArtefactContent
   /** R-5: the sources behind a verdict, from R&G when `drafting.ai.live` is on, the fixture otherwise. */
   retrievalSets: RetrievalSets
+  documents: DocumentFiles
 }
 
 /** Platform runtime flag, off unless an environment turns it on once R&G is deployed with a Model Gateway. */
@@ -50,6 +53,7 @@ const liveClient = () => (liveApi ??= createApiClient({ mfe: 'drafting' }))
 export function defaultInfrastructure(): Infrastructure {
   return {
     drafting: draftingSession(),
+    documents: docxFiles,
     telemetry: metricsTelemetry,
     generation: switchedGenerationStream(
       () => httpGenerationStream(liveClient()),
@@ -84,6 +88,7 @@ export function createDependencies(overrides: Partial<Infrastructure> = {}): Dep
     generation: infra.generation,
     artefacts: infra.artefacts,
     sources: new RetrievalSetCache(infra.retrievalSets),
+    documents: infra.documents,
     session: infra.drafting,
   }
 }

@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useRouteTemplate, useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { APP_ID } from '../../shared/constants/app'
-import { AskAiDrawer } from '../components/drafting/AskAiDrawer'
+import { AskAiDrawer, type Suggestion } from '../components/drafting/AskAiDrawer'
 import { DraftingDialog } from '../components/drafting/DraftingDialog'
 import { LoadState, NotFound } from '../components/drafting/LoadState'
 import { AccentButton, DangerButton, EvidenceTierBadge, InfoButton, MessageBanner, PageHeader, PrimaryButton, SecondaryButton } from '../components/drafting/ui'
+import type { PassageAction, PassageSelection } from '../../domain/rules/passage'
+import { docFromParagraphs } from '../../domain/entities/richText'
+import { SectionEditor, type SectionEditorHandle } from '../components/drafting/SectionEditor'
 import { useDependencies } from '../dependencies'
 import { useSection } from '../features/useDraftingData'
 import { useDraftingAccess } from '../features/useDraftingAccess'
@@ -17,7 +20,7 @@ export default function SectionWorkspacePage() {
   useRouteTemplate('/t/:slug/drafting/sections/:sectionId')
   const t = useT(APP_ID)
   const { canWrite } = useDraftingAccess()
-  const { useCases, telemetry } = useDependencies()
+  const { useCases, telemetry, documents } = useDependencies()
   const { sectionId = '' } = useParams()
   const [params] = useSearchParams()
   const mode = (params.get('mode') === 'review' ? 'review' : 'draft') as SectionMode
@@ -25,6 +28,10 @@ export default function SectionWorkspacePage() {
   const section = loaded.data
   const [message, setMessage] = useState<string | null>(null)
   const [askAiOpen, setAskAiOpen] = useState(false)
+  const [passage, setPassage] = useState<{ action: PassageAction; selection: PassageSelection; request: number } | null>(null)
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
+  const editor = useRef<SectionEditorHandle>(null)
+  const picker = useRef<HTMLInputElement>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [reviewDecision, setReviewDecision] = useState('')
   const [reviewComment, setReviewComment] = useState('')
@@ -38,6 +45,38 @@ export default function SectionWorkspacePage() {
     if (!query) return true
     return `${source.name} ${source.quote} ${source.whySelected}`.toLowerCase().includes(query)
   })
+  const editable = canWrite && mode === 'draft'
+  // Built on each render: the editor compares documents, not objects.
+  const body = section.content ?? docFromParagraphs(section.paragraphs)
+  const preview = suggestion
+    ? { text: suggestion.text, ...(passage && passage.action !== 'ask' ? { replaces: passage.selection } : {}) }
+    : null
+
+  async function openFile(input: HTMLInputElement) {
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    try {
+      editor.current?.load(await documents.readDocx(await file.arrayBuffer()))
+      setMessage(t('docx.opened', { name: file.name }))
+    } catch {
+      setMessage(t('docx.openFailed'))
+    }
+  }
+
+  async function download() {
+    try {
+      const blob = await documents.writeDocx(section!.heading, editor.current!.content())
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `${section!.sectionName}.docx`
+      link.click()
+      URL.revokeObjectURL(link.href)
+    } catch {
+      setMessage(t('docx.downloadFailed'))
+    }
+  }
+
   const openClaims = section.unsupportedClaims.filter((claim) => !claim.disposition || claim.disposition === 'open')
   const gaps = section.gaps.filter((gap) => gap.disposition !== 'ignored')
   const openComments = section.comments.filter((comment) => comment.status === 'open')
@@ -59,6 +98,7 @@ export default function SectionWorkspacePage() {
       <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <EvidenceTierBadge tier={section.evidenceTier} />
+          {section.editedSinceCheck ? <span className="text-xs font-medium text-amber-800">{t('section.notRechecked')}</span> : null}
           <label className="text-sm text-aura-muted">
             {t('section.version')}{' '}
             <select
@@ -97,6 +137,7 @@ export default function SectionWorkspacePage() {
       {mode === 'review' ? (
         <div className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
           <EvidenceTierBadge tier={section.evidenceTier} />
+          {section.editedSinceCheck ? <span className="text-xs font-medium text-amber-800">{t('section.notRechecked')}</span> : null}
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
             <p className="m-0">{t('section.completeness', { value: section.completeness })}</p>
             <p className="m-0">{t('section.unsupported', { count: section.unsupportedCount })}</p>
@@ -108,41 +149,32 @@ export default function SectionWorkspacePage() {
         </div>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
-        <aside className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
-          <h2 className="m-0 text-sm font-semibold">{t('section.sources')}</h2>
-          <input
-            type="search"
-            value={sourceQuery}
-            onChange={(event) => setSourceQuery(event.target.value)}
-            placeholder={t('section.searchSource')}
-            className="mt-3 w-full rounded-md border border-aura-border px-2.5 py-2 text-sm"
-            aria-label={t('section.searchSource')}
-          />
-          <ul className="mt-3 m-0 list-none space-y-3 p-0">
-            {sources.map((source) => (
-              <li key={source.id} className="rounded-lg border border-aura-border p-3">
-                <p className="m-0 text-sm font-medium">{source.name}</p>
-                <p className="mt-1 text-xs text-aura-muted">{t('common.page', { page: source.page })}</p>
-                <p className="mt-1 text-xs text-aura-muted">{t('section.sourceRank', { rank: source.rank })}</p>
-                <p className="mt-2 rounded bg-indigo-50 px-2 py-1 font-mono text-[12px] text-indigo-900 dark:bg-aura-primary-soft dark:text-aura-text">{source.quote}</p>
-                <p className="mt-2 text-xs text-aura-muted">{t('section.whySelected', { reason: source.whySelected })}</p>
-              </li>
-            ))}
-          </ul>
-        </aside>
-
-        <main className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-4">
-          <article className="flex flex-col gap-6 text-sm leading-6 text-aura-text" style={{ fontFamily: 'Inter, sans-serif', fontSize: 14 }}>
-            <h3 className="m-0 text-xl font-semibold">{section.heading}</h3>
-            {section.paragraphs.map((paragraph, index) => (
-              <p key={paragraph} className="m-0">
-                {paragraph}{' '}
-                {index === 0 && section.sources.length > 0 ? (
-                  <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[12px] text-indigo-800 dark:bg-aura-primary-soft dark:text-aura-primary">[1]</span>
-                ) : null}
-              </p>
-            ))}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <main className="min-w-0 rounded-[18px] border border-aura-border bg-white px-6 py-8 shadow-dash dark:bg-aura-surface sm:px-14">
+          <div className="mx-auto max-w-4xl">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="ms-auto flex gap-2">
+                <SecondaryButton disabled={!editable} onClick={() => picker.current?.click()}>{t('docx.open')}</SecondaryButton>
+                <SecondaryButton onClick={() => void download()}>{t('docx.download')}</SecondaryButton>
+                <input ref={picker} type="file" accept=".docx" hidden aria-label={t('docx.open')} onChange={(event) => void openFile(event.target)} />
+              </div>
+          </div>
+          <article className="flex flex-col gap-6 text-base leading-7 text-aura-text" style={{ fontFamily: 'Inter, sans-serif' }}>
+            <h2 className="m-0 text-3xl font-bold">{section.heading}</h2>
+            <SectionEditor
+              ref={editor}
+              key={section.id}
+              content={body}
+              editable={editable}
+              label={t('section.editorLabel')}
+              marker={section.sources.length > 0 ? '[1]' : ''}
+              onChange={(content) => useCases.changeSection.editBody(section.id, content)}
+              preview={preview}
+              onPassageAction={(action, selection) => {
+                setPassage({ action, selection, request: (passage?.request ?? 0) + 1 })
+                setAskAiOpen(true)
+              }}
+            />
 
             {openClaims.map((claim) => (
               <div key={claim.id} data-evidence-gap className="rounded-lg border border-aura-border bg-aura-primary-soft px-3 py-3 text-aura-text">
@@ -233,9 +265,6 @@ export default function SectionWorkspacePage() {
               >
                 {t('section.save')}
               </PrimaryButton>
-              <AccentButton data-ask-ai-trigger disabled={!canWrite} onClick={() => setAskAiOpen(true)}>
-                {t('section.askAi')}
-              </AccentButton>
               <InfoButton
                 disabled={!canWrite}
                 onClick={() => {
@@ -300,8 +329,103 @@ export default function SectionWorkspacePage() {
               </PrimaryButton>
             </div>
           )}
+          {suggestion ? (
+            <div
+              role="group"
+              aria-label={t('suggestion.label')}
+              className="sticky bottom-4 z-20 mx-auto mt-4 flex w-fit items-center gap-3 rounded-xl bg-gray-900 px-4 py-2 text-sm text-white shadow-xl"
+            >
+              <span>{t(suggestion.canAccept ? 'suggestion.label' : 'suggestion.confirmFirst')}</span>
+              <button type="button" onClick={suggestion.reject} className="cursor-pointer rounded-lg border-0 bg-red-950 px-3 py-1.5 font-semibold text-red-200">
+                {t('suggestion.reject')}
+              </button>
+              <button type="button" disabled={!suggestion.canAccept} onClick={suggestion.accept} className="cursor-pointer rounded-lg border-0 bg-emerald-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60">
+                {t('suggestion.accept')}
+              </button>
+            </div>
+          ) : null}
+          </div>
         </main>
 
+        <div className="flex flex-col gap-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)]">
+          <nav className="flex gap-2" aria-label={t('panel.label')}>
+            <button
+              type="button"
+              data-ask-ai-trigger
+              disabled={!canWrite}
+              aria-pressed={askAiOpen}
+              className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-60 ${askAiOpen ? 'border-[#8b5cf6] bg-[#8b5cf6] text-white' : 'border-aura-border bg-transparent text-aura-muted'}`}
+              onClick={() => {
+                setPassage(null)
+                setAskAiOpen(true)
+              }}
+            >
+              {t('section.askAi')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={!askAiOpen}
+              className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-60 ${askAiOpen ? 'border-aura-border bg-transparent text-aura-muted' : 'border-[#8b5cf6] bg-[#8b5cf6] text-white'}`}
+              onClick={() => setAskAiOpen(false)}
+            >
+              {t('panel.context')}
+            </button>
+          </nav>
+      <AskAiDrawer
+        // Each use of the selection menu starts the drawer afresh, with that passage and action.
+        key={passage ? `passage-${passage.request}` : 'section'}
+        passage={passage ?? undefined}
+        onSuggestion={setSuggestion}
+        open={askAiOpen}
+        canWrite={canWrite}
+        target={{
+          tenderId: section.tenderId,
+          tenderSectionRef: section.tenderSectionRef,
+          sectionType: section.sectionType,
+          ...(section.aiProvenance?.artefactId && section.aiProvenance.artefactVersionId
+            && !section.aiProvenance.passage
+            ? { artefactId: section.aiProvenance.artefactId, baseVersionId: section.aiProvenance.artefactVersionId }
+            : {}),
+        }}
+        onClose={() => setAskAiOpen(false)}
+        onInsert={(text, mode, provenance) => {
+          if (passage) {
+            const applied = editor.current?.applyPassage(mode, passage.selection, text) ?? false
+            if (applied) useCases.changeSection.markPassage(section.id, provenance)
+            telemetry.actionFinished('insert', applied ? 'success' : 'failure')
+            setMessage(t(applied ? 'askAi.insertText' : 'selection.changed'))
+            return
+          }
+          if (mode === 'replace') useCases.changeSection.replaceBody(section.id, text, provenance)
+          else useCases.changeSection.insertParagraph(section.id, text, provenance)
+          telemetry.actionFinished('insert', 'success')
+          setMessage(t('askAi.insertText'))
+        }}
+      />
+          {askAiOpen ? null : (
+            <div className="min-h-0 space-y-3 overflow-y-auto">
+        <aside className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
+          <h2 className="m-0 text-sm font-semibold">{t('section.sources')}</h2>
+          <input
+            type="search"
+            value={sourceQuery}
+            onChange={(event) => setSourceQuery(event.target.value)}
+            placeholder={t('section.searchSource')}
+            className="mt-3 w-full rounded-md border border-aura-border px-2.5 py-2 text-sm"
+            aria-label={t('section.searchSource')}
+          />
+          <ul className="mt-3 m-0 list-none space-y-3 p-0">
+            {sources.map((source) => (
+              <li key={source.id} className="rounded-lg border border-aura-border p-3">
+                <p className="m-0 text-sm font-medium">{source.name}</p>
+                <p className="mt-1 text-xs text-aura-muted">{t('common.page', { page: source.page })}</p>
+                <p className="mt-1 text-xs text-aura-muted">{t('section.sourceRank', { rank: source.rank })}</p>
+                <p className="mt-2 rounded bg-indigo-50 px-2 py-1 font-mono text-[12px] text-indigo-900 dark:bg-aura-primary-soft dark:text-aura-text">{source.quote}</p>
+                <p className="mt-2 text-xs text-aura-muted">{t('section.whySelected', { reason: source.whySelected })}</p>
+              </li>
+            ))}
+          </ul>
+        </aside>
         <aside className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-3">
           <h2 className="m-0 text-sm font-semibold text-aura-text">{t('section.openComments', { count: openComments.length })}</h2>
           <ul className="mt-3 m-0 list-none space-y-3 p-0">
@@ -344,6 +468,9 @@ export default function SectionWorkspacePage() {
               ))}
           </ul>
         </aside>
+            </div>
+          )}
+        </div>
       </div>
 
       <DraftingDialog
@@ -391,26 +518,6 @@ export default function SectionWorkspacePage() {
           </PrimaryButton>
         </div>
       </DraftingDialog>
-
-      <AskAiDrawer
-        open={askAiOpen}
-        canWrite={canWrite}
-        target={{
-          tenderId: section.tenderId,
-          tenderSectionRef: section.tenderSectionRef,
-          sectionType: section.sectionType,
-          ...(section.aiProvenance?.artefactId && section.aiProvenance.artefactVersionId
-            ? { artefactId: section.aiProvenance.artefactId, baseVersionId: section.aiProvenance.artefactVersionId }
-            : {}),
-        }}
-        onClose={() => setAskAiOpen(false)}
-        onInsert={(text, mode, provenance) => {
-          if (mode === 'replace') useCases.changeSection.replaceBody(section.id, text, provenance)
-          else useCases.changeSection.insertParagraph(section.id, text, provenance)
-          telemetry.actionFinished('insert', 'success')
-          setMessage(t('askAi.insertText'))
-        }}
-      />
     </div>
   )
 }

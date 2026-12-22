@@ -1,4 +1,5 @@
 import type { AiProvenance, EvidenceTier } from './generation'
+import type { RichNode } from './richText'
 
 // Evidence is one four-value tier (SUPPORTED, PARTIAL, INSUFFICIENT, NOT_COMPUTED), never a letter grade
 // (LLM spec §2.3, C-4). Completeness is separate. A source is ranked, not graded (C-5).
@@ -45,6 +46,8 @@ export type SectionWorkspace = {
   sectionType: string
   /** Set when the text in the Section came from an AI generation (LLM-UX-4); Tender stores it with the version. */
   aiProvenance?: AiProvenance
+  /** The text changed after its evidence was graded, so the tier no longer covers all of it. */
+  editedSinceCheck?: boolean
   tenderTitle: string
   deliverableName: string
   sectionName: string
@@ -62,6 +65,8 @@ export type SectionWorkspace = {
   heading: string
   /** Body paragraphs. Insert As Draft appends one. */
   paragraphs: string[]
+  /** The body with its formatting, once it has been edited; `paragraphs` is then its text. */
+  content?: RichNode
   /** The version the editor is showing. Saving an older version opens the conflict dialog. */
   viewingVersion: number
   reviewStatus: 'draft' | 'in_review' | 'decided'

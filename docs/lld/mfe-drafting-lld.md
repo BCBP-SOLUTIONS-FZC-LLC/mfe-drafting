@@ -47,7 +47,7 @@ This document is the contract and the behaviour. [README.md](../../README.md) is
 
 | Area | Detail |
 |---|---|
-| C9 Section workspace | Draft and review modes, unsupported claims, gap markers, comments, version conflict, review decision |
+| C9 Section workspace | Page-view editor over one rich body (`domain/entities/richText.ts`; `paragraphs` is its text); Word files through the `DocumentFiles` port (`infrastructure/files/docx.ts`, loaded on use). Document page with a docked Ask AI panel (not a modal) that switches with Sources and comments; a verified suggestion previews in the text with Accept and Reject. Selection menu (ask, rewrite, shorten, expand, custom; rules in `domain/rules/passage.ts`), "Edited, not re-checked" beside the tier once the body changes. TipTap editor (`SectionEditor`; read-only in review mode or without write access; unsaved text is restored by Discard Mine), draft and review modes, unsupported claims, gap markers, comments, version conflict, review decision |
 | C9a Ask AI | Draft, improve, ask a question, regenerate; the stream, the verdict, Insert and Replace, fact conflicts |
 | C10 Approve & sign | Evidence tier, MFA step-up, invalidation on a content change |
 | C11 Generation | Run status, outline approval, section states, quota pause |
@@ -314,7 +314,7 @@ Route templates start at `/v1/…`; the client's base URL is `/api`. The request
 
 ## 9. Access
 
-`useDraftingAccess().canWrite = use:ai-drafting && !useReadOnly()`. `use:ai-drafting` is the spec's permission for every role from member up; web-shell `v0.7.1` grants it to all four roles ([ADR 0008](../architecture/adr/0008-use-ai-drafting-access.md)). The permission comes from the shell's role map at run time, so **this remote must be deployed only with web-shell `v0.7.1` or later**: on `v0.7.0` or earlier nobody can write. Standalone has no grants, so the screens are view-only. Read-only workspaces disable every write and Generate.
+`useDraftingAccess().canWrite = use:ai-drafting && !useReadOnly()`. `use:ai-drafting` is the spec's permission for every role from member up; web-shell `v0.7.1` grants it to all four roles ([ADR 0008](../architecture/adr/0008-use-ai-drafting-access.md)). The permission comes from the shell's role map at run time, so **this remote must be deployed only with web-shell `v0.7.1` or later**: on `v0.7.0` or earlier nobody can write. Standalone has no grants, so the screens are view-only (on the dev server only, `?canWrite=1` grants `use:ai-drafting`). Read-only workspaces disable every write and Generate.
 
 ## 10. Observability
 
@@ -377,3 +377,5 @@ No tokens are read or stored. The SDK sends the token only to the page's own ori
 | 10 | Domain Profile labels for section types | Tender; types are shown as plain words |
 | 11 | CI extras | `arch-lint` (dependency-cruiser), a bundle budget, the Playwright and axe job; secret `NVD_API_KEY`; making the checks required on `main` |
 | 12 | Browser journeys | Playwright and axe, as in `mfe-dashboard` |
+| 13 | Selected-passage edits (C9) | R&G: no route rewrites a passage, so it is sent inside the R-2 `question` or the R-3 `user_prompt`. Confirm R-3 then returns only the new passage, or add a route. Tender: whether a passage artefact is valid provenance for a version (`passage` provenance is not offered for A-6 Regenerate) |
+| 14 | Saving formatting | Tender: the draft write needs a format for headings, lists, tables and marks. Today they live in the session only |

@@ -1,4 +1,5 @@
 import type { AiProvenance } from '../entities/generation'
+import type { RichNode } from '../entities/richText'
 import type { ApprovalRecord, DraftingInfo, GenerationJob, SaveResult, SectionSummary, SectionWorkspace } from '../entities/drafting'
 
 export type LoadOptions = { signal: AbortSignal }
@@ -27,6 +28,10 @@ export interface DraftingRepository {
   discardSection(id: string): void
   mergeSection(id: string): void
   setViewingVersion(id: string, version: number): void
+  /** The author typed in the editor. The paragraphs are the whole body, empty ones included. */
+  editBody(id: string, content: RichNode): void
+  /** AI text was applied to a selected passage in the editor: record where it came from. */
+  markPassage(id: string, provenance: AiProvenance): void
   insertParagraph(id: string, text: string, provenance?: AiProvenance): void
   /** Replace draft: the AI text becomes the body. Both write an unapproved version carrying the provenance. */
   replaceBody(id: string, text: string, provenance?: AiProvenance): void

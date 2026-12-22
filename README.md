@@ -25,7 +25,7 @@ Open items and the assumptions to confirm before turning `drafting.ai.live` on: 
 | `src/app/layouts/PageLayout.tsx` | The page outlet and an error boundary. No navigation, header or user menu: the shell draws them |
 | `src/app/providers/dependencies.ts` | Composition root. Binds use cases, telemetry and the AI adapters (fixture or real, by flag) |
 | `src/presentation/pages/DraftingHomePage.tsx` | Overview, links into C9–C11 |
-| `src/presentation/pages/SectionWorkspacePage.tsx` | C9 draft/review workspace, unsupported claims, gaps, version conflict |
+| `src/presentation/pages/SectionWorkspacePage.tsx` | C9 draft/review workspace, section text editor, unsupported claims, gaps, version conflict |
 | `src/presentation/components/drafting/AskAiDrawer.tsx` | C9a Ask AI: draft, improve, question, regenerate. Streams, verdict, Insert / Replace |
 | `src/presentation/pages/ApproveSignPage.tsx` | C10 approve & sign, MFA, invalidation |
 | `src/presentation/pages/SourcesPage.tsx` | C9b: the ranked sources of a retrieval set (R-5) |

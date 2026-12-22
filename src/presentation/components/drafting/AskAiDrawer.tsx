@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useT } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import type { ProblemError } from '@bcbp-solutions-fzc-llc/frontend-sdk/problem'
 import type { GenerationRequest } from '../../../application/use-cases/generation'
@@ -12,9 +12,8 @@ import {
   type VerdictCitation,
   type VerdictFrame,
 } from '../../../domain/entities/generation'
+import { passagePrompt, type PassageAction, type PassageSelection } from '../../../domain/rules/passage'
 import { APP_ID } from '../../../shared/constants/app'
-import { useDismiss } from '../../../shared/hooks/useDismiss'
-import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
 import { useGenerationSession } from '../../features/useGenerationSession'
 import { QuotaNotice } from './QuotaNotice'
 import { SourcePanel } from './SourcePanel'
@@ -38,13 +37,25 @@ const KNOWN_FAILURES = [
 
 export type InsertMode = 'insert' | 'replace'
 
+/** Verified AI text on offer, so the document can show it with Accept and Reject. */
+export type Suggestion = {
+  text: string
+  /** False until the author confirms weak evidence, and without write access. */
+  canAccept: boolean
+  accept: () => void
+  reject: () => void
+}
+
 type Props = {
   open: boolean
   canWrite?: boolean
   /** The Section the AI works on. Without it only "Ask Question" is offered. */
   target?: SectionTarget
+  /** Set when opened from the editor's selection menu: the AI then works on this passage only. */
+  passage?: { action: PassageAction; selection: PassageSelection }
   onClose: () => void
   onInsert: (text: string, mode: InsertMode, provenance: AiProvenance) => void
+  onSuggestion?: (suggestion: Suggestion | null) => void
 }
 
 function listOf(value: unknown): string {
@@ -88,24 +99,26 @@ function Row({ label, value }: { label: string; value: string | number }) {
   )
 }
 
-export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }: Props) {
+export function AskAiDrawer({ open, canWrite = true, target, passage, onClose, onInsert, onSuggestion }: Props) {
   const t = useT(APP_ID)
   const { session, state } = useGenerationSession()
-  const canRegenerate = Boolean(target?.artefactId && target.baseVersionId)
+  const canRegenerate = Boolean(!passage && target?.artefactId && target.baseVersionId)
   const actions = [...(target ? (['draft', 'improve'] as const) : []), 'question' as const, ...(canRegenerate ? (['regenerate'] as const) : [])]
-  const [action, setAction] = useState<'draft' | 'improve' | 'question' | 'regenerate'>(target ? 'draft' : 'question')
-  const [instruction, setInstruction] = useState(() => t('askAi.instructionDefault'))
+  const [action, setAction] = useState<'draft' | 'improve' | 'question' | 'regenerate'>(
+    passage?.action === 'ask' || !target ? 'question' : 'draft',
+  )
+  const [instruction, setInstruction] = useState(() =>
+    !passage ? t('askAi.instructionDefault') : passage.action === 'custom' ? '' : t(`selection.instruction.${passage.action}`),
+  )
   const [scope, setScope] = useState({ tender: true, history: true, library: true })
   const [acknowledged, setAcknowledged] = useState(false)
   const [conflictNote, setConflictNote] = useState<string | null>(null)
   const [openSource, setOpenSource] = useState<OpenSource | null>(null)
-  const panelRef = useRef<HTMLElement>(null)
+  const [asked, setAsked] = useState('')
   const close = useCallback(() => {
     session.reset()
     onClose()
   }, [session, onClose])
-  useDismiss(open, close, { panelRef, trigger: '[data-ask-ai-trigger]' })
-  useFocusTrap(open, panelRef)
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
@@ -117,23 +130,53 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
     }
   }
 
+  const offered = open && state.status === 'verified' && state.textState === 'ready' && state.text ? state.text : ''
+  const weakEvidence =
+    state.status === 'verified' &&
+    (state.verdict.evidenceTier === 'INSUFFICIENT' || state.verdict.evidenceTier === 'NOT_COMPUTED')
+  const canAccept = canWrite && (!weakEvidence || acknowledged)
+
+  function apply(mode: InsertMode) {
+    if (state.status !== 'verified') return
+    onInsert(offered, mode, {
+      artefactId: state.verdict.artefactId,
+      ...(state.verdict.artefactVersionId ? { artefactVersionId: state.verdict.artefactVersionId } : {}),
+    })
+    close()
+  }
+
+  useEffect(() => {
+    if (!offered) return
+    // An answer about a passage is added below it; only a rewrite takes its place.
+    const mode: InsertMode = passage && passage.action !== 'ask' ? 'replace' : 'insert'
+    onSuggestion?.({ text: offered, canAccept, accept: () => apply(mode), reject: close })
+    return () => onSuggestion?.(null)
+    // apply and close are rebuilt each render; the offer changes only with these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offered, canAccept])
+
   if (!open) return null
 
   const types = SCOPES.filter((key) => scope[key]).map((key) => COLLECTION[key])
   const trimmed = instruction.trim()
-  const limit = action === 'question' ? MAX_QUESTION : MAX_PROMPT
+  const routeLimit = action === 'question' ? MAX_QUESTION : MAX_PROMPT
+  const prompt = passage ? passagePrompt(passage.action, trimmed, passage.selection.text) : trimmed
+  // What is left for the instruction once the selected passage is in the request.
+  const limit = routeLimit - (prompt.length - trimmed.length)
   // Regenerate takes an optional instruction and no scope; everything else needs both.
   const problemWithForm =
     action !== 'regenerate' && types.length === 0
       ? t('askAi.noScope')
       : action !== 'regenerate' && !trimmed
         ? t('askAi.needInstruction')
-        : null
+        : prompt.length > routeLimit
+          ? t('selection.tooLong')
+          : null
 
   function request(): GenerationRequest {
     const scopeBody = { ...(target && scope.tender ? { tenderId: target.tenderId } : {}), collectionTypes: types }
     if (action === 'question') {
-      return { kind: 'answer', body: { question: trimmed, scope: scopeBody, requestedMode: 'assistance' } }
+      return { kind: 'answer', body: { question: prompt, scope: scopeBody, requestedMode: 'assistance' } }
     }
     // Draft, improve and regenerate are offered only when the drawer has a Section target.
     const target_ = target!
@@ -151,7 +194,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
         tenderId: target_.tenderId,
         tenderSectionRef: target_.tenderSectionRef,
         sectionType: target_.sectionType,
-        userPrompt: trimmed,
+        userPrompt: prompt,
         scope: { tenderId: target_.tenderId, collectionTypes: types },
         requestedMode: 'assistance',
       },
@@ -163,6 +206,7 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
     setAcknowledged(false)
     setConflictNote(null)
     setOpenSource(null)
+    setAsked(trimmed)
     void session.start(req)
   }
 
@@ -291,17 +335,8 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
 
   return (
     <>
-      <button
-        type="button"
-        className="fixed inset-0 z-40 cursor-default bg-black/30"
-        aria-label={t('askAi.closeLabel')}
-        onClick={close}
-      />
       <aside
-        ref={panelRef}
-        className="fixed inset-y-0 end-0 z-50 flex w-[min(100%,24rem)] flex-col border-s border-cyan-200 bg-white shadow-xl dark:border-aura-border dark:bg-aura-surface"
-        role="dialog"
-        aria-modal="true"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-aura-border bg-white shadow-dash dark:bg-aura-surface"
         aria-labelledby="ask-ai-title"
       >
         <div className="flex items-center justify-between border-b border-cyan-100 px-4 py-3">
@@ -315,17 +350,32 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
         <p className="sr-only" role="status" aria-live="polite">{announce}</p>
 
         <div className="flex-1 overflow-y-auto px-4 py-4">
+          {status !== 'idle' && asked ? (
+            <p className="m-0 mb-3 ms-8 whitespace-pre-wrap rounded-lg border border-aura-border bg-aura-primary-soft px-3 py-2 text-sm">
+              {asked}
+            </p>
+          ) : null}
+
           {status === 'idle' ? (
             <div className="space-y-4 text-sm">
-              <div>
-                <p className="m-0 mb-2 text-xs font-semibold uppercase text-aura-muted">{t('askAi.action')}</p>
-                {actions.map((item) => (
-                  <label key={item} className="mb-1 flex items-center gap-2">
-                    <input type="radio" name="ai-action" checked={action === item} onChange={() => setAction(item)} />
-                    {t(`askAi.${item}`)}
-                  </label>
-                ))}
-              </div>
+              {passage ? (
+                <div>
+                  <p className="m-0 mb-2 text-xs font-semibold uppercase text-aura-muted">{t('selection.selected')}</p>
+                  <blockquote className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border-s-4 border-aura-border bg-aura-primary-soft px-3 py-2">
+                    {passage.selection.text}
+                  </blockquote>
+                </div>
+              ) : (
+                <div>
+                  <p className="m-0 mb-2 text-xs font-semibold uppercase text-aura-muted">{t('askAi.action')}</p>
+                  {actions.map((item) => (
+                    <label key={item} className="mb-1 flex items-center gap-2">
+                      <input type="radio" name="ai-action" checked={action === item} onChange={() => setAction(item)} />
+                      {t(`askAi.${item}`)}
+                    </label>
+                  ))}
+                </div>
+              )}
               <label className="block text-xs font-semibold uppercase text-aura-muted">
                 {t('askAi.instruction')}
                 <textarea
@@ -436,20 +486,15 @@ export function AskAiDrawer({ open, canWrite = true, target, onClose, onInsert }
                 {/* Insert and Replace only after a verdict (LLM-UX-4), only with the verified text in hand, and only
                     after the user accepts weak evidence. Both write an unapproved version carrying the provenance. */}
                 {(['insert', 'replace'] as const).map((mode) => {
-                  const weak = state.verdict.evidenceTier === 'INSUFFICIENT' || state.verdict.evidenceTier === 'NOT_COMPUTED'
                   return (
                     <PrimaryButton
                       key={mode}
-                      disabled={!canWrite || state.textState !== 'ready' || !text || (weak && !acknowledged)}
-                      onClick={() => {
-                        onInsert(text, mode, {
-                          artefactId: state.verdict.artefactId,
-                          ...(state.verdict.artefactVersionId ? { artefactVersionId: state.verdict.artefactVersionId } : {}),
-                        })
-                        close()
-                      }}
+                      disabled={!offered || !canAccept}
+                      onClick={() => apply(mode)}
                     >
-                      {mode === 'insert' ? t('askAi.insert') : t('askAi.insertReplace')}
+                      {passage
+                        ? t(mode === 'insert' ? 'selection.insertBelow' : 'selection.replace')
+                        : t(mode === 'insert' ? 'askAi.insert' : 'askAi.insertReplace')}
                     </PrimaryButton>
                   )
                 })}

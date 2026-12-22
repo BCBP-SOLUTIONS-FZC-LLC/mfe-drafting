@@ -5,6 +5,12 @@ export function versionConflict(section: SectionWorkspace): boolean {
   return section.viewingVersion < section.latestVersion
 }
 
+/** Blank lines separate paragraphs. Text with nothing but space stays as one paragraph. */
+export function splitParagraphs(text: string): string[] {
+  const paragraphs = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
+  return paragraphs.length ? paragraphs : [text]
+}
+
 /** Move the editor onto the latest version (discard or merge). */
 export function alignToLatest(section: SectionWorkspace): SectionWorkspace {
   return { ...section, version: section.latestVersion, viewingVersion: section.latestVersion }

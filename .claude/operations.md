@@ -16,6 +16,11 @@
 | `npm run preview` | Serve the production build on port 5004 |
 | `npm run hooks:install` | Copy `.githooks/pre-commit` into `.git/hooks` (secret files, workflow entities, image pin, typecheck) |
 | `docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -t mfe-drafting:dev .` | The image; run with `-p 18084:8080`, `GET /healthz` → `ok` |
+| `docker compose up --build -d` | The same image from `docker-compose.yml` on `http://localhost:5004` (`DRAFTING_PORT` overrides); needs `NODE_AUTH_TOKEN` exported. The standalone page is view-only |
+| `docker compose --profile ai up -d retrieval-generation vllm-rerank llm-ingestion` | R&G with real local models on `http://localhost:8095` (`/api/v1/*`) and Ingestion's read API on `:8096`; setup files in `dev/ai/` |
+| `docker compose exec -T llm-ingestion python /dev-ai/seed_document.py` | Indexes the fictional `dev/ai/sample-*.md` files for tenant `7ca648b2-…`, because Ingestion cannot take in a file yet. It skips upload, parsing and chunking. R&G refuses a question (`NOT_COMPUTED`) when fewer than two passages are relevant enough, which is common with so little sample text |
+| `docker compose exec -T retrieval-generation python - < dev/ai/seed_profile.py` | Caches R&G's platform default profile, with its evidence threshold off, as domain `local-dev`, standing in for `tender-service`; without it a draft answers `503 PACK_UNAVAILABLE`. Lasts 30 days, or until Valkey is recreated |
+| `DRAFTING_AI_LOCAL=1 npm run dev` | Turns `drafting.ai.live` on and proxies `/api/v1/*` to the local R&G (`DRAFTING_AI_URL`, default `:8095`) as a test user. Questions are narrowed to the company collection; drafts and rewrites are sent for the seeded test tender. Standalone page: add `?canWrite=1`. Inside web-shell: start web-shell with `DEV_LLM_URL=http://localhost:5014` and set the flag `"drafting.ai.live": true` in its `config/runtime.local.json` |
 
 Port 5004 may already be taken on this machine by another process; preview on another port rather than killing it.
 
@@ -65,3 +70,7 @@ PR #2 (initial remote), #8 (quota notice), #10 (section version number, citation
 ## Claude Code settings
 
 This folder holds guidance only (`CLAUDE.md`, `architecture.md`, `operations.md`). There is no `settings.json`, hook or agent here yet; `mfe-dashboard/.claude` has a `post-edit.sh` hook if one is wanted later.
+
+## Writing on the standalone page
+
+Standalone has no grants, so it is view-only. On `npm run dev`, add `?canWrite=1` to the first URL you open to allow editing and Ask AI (`src/infrastructure/auth/devAccess.ts`). A reload without the parameter is view-only again. Builds, the image included, do not have the switch.

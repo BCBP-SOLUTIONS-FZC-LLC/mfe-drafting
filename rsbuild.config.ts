@@ -8,6 +8,7 @@ import { defineConfig } from '@rsbuild/core'
 import { pluginReact } from '@rsbuild/plugin-react'
 import { pluginPlatform } from '@bcbp-solutions-fzc-llc/webpack-preset/rsbuild'
 import { readFileSync } from 'node:fs'
+import { request, type IncomingMessage, type ServerResponse } from 'node:http'
 
 // Hashed CSS, fonts and images live under /assets/ (served immutable); the remote's JS stays next to
 // remoteEntry.js (the preset names it), the standalone page's JS goes to /assets/ too.
@@ -17,6 +18,71 @@ const assets = { js: 'assets', css: 'assets', font: 'assets', image: 'assets', s
 // local and the local web-shell as auth.signInUrl. Deployed environments mount their own file over
 // the image's default; nothing environment-specific is compiled in (build once, deploy everywhere).
 const RUNTIME_LOCAL = new URL('./config/runtime.local.json', import.meta.url)
+
+// `DRAFTING_AI_LOCAL=1 npm run dev`: Ask AI talks to the R&G of `docker compose --profile ai` instead of the
+// fixtures. Dev server only; unset (the default), nothing below is used.
+const AI_LOCAL = process.env.DRAFTING_AI_LOCAL === '1'
+const AI_TARGET = new URL(process.env.DRAFTING_AI_URL ?? 'http://localhost:8095')
+
+// The gateway's identity headers for a made-up test user (there is no sign-in on the standalone page).
+const AI_IDENTITY = {
+  'x-tenant-id': '7ca648b2-b432-4744-884c-35fd556a310c',
+  'x-user-id': '4da18bde-7244-47ac-986c-665cd42caaaa',
+  'x-tenant-roles': 'tenant_admin',
+  'x-plan': 'pro',
+  'x-departments': 'de9a0000-0000-4000-8000-000000000001:approver',
+}
+// The tender dev/ai/seed_document.py loads the sample documents into; the fixtures' own tender ids are not real.
+const AI_TENDER = 'b1d00000-0000-4000-8000-000000000001'
+
+/** The request body as the local R&G can answer it: only the sample documents are loaded. */
+function localScope(url: string, body: Buffer) {
+  const draft = url.startsWith('/api/v1/sections/drafts')
+  if (!body.length || !(draft || url.startsWith('/api/v1/answers'))) return body
+  const asked = JSON.parse(body.toString())
+  return Buffer.from(
+    JSON.stringify(
+      draft
+        ? { ...asked, tender_id: AI_TENDER, domain: 'local-dev', scope: { tender_id: AI_TENDER, collection_types: ['tender', 'tenant'] } }
+        : { ...asked, scope: { collection_types: ['tenant'] } },
+    ),
+  )
+}
+
+function runtimeConfig() {
+  const text = readFileSync(RUNTIME_LOCAL, 'utf8')
+  if (!AI_LOCAL) return text
+  const config = JSON.parse(text)
+  return JSON.stringify({ ...config, flags: { ...config.flags, 'drafting.ai.live': true } })
+}
+
+// web-shell's dev server can forward its AI calls here (its DEV_LLM_URL), keeping the browser's Origin.
+const AI_SHELL_ORIGIN = process.env.DRAFTING_AI_SHELL ?? 'http://localhost:5001'
+
+/** /api/v1/* to the local R&G, for pages of this dev server or web-shell's only (it adds an identity, and CORS here is open). */
+function proxyLocalAi(req: IncomingMessage, res: ServerResponse) {
+  const { origin, host } = req.headers
+  if (origin && origin !== `http://${host}` && origin !== AI_SHELL_ORIGIN) {
+    res.writeHead(403).end()
+    return
+  }
+  const chunks: Buffer[] = []
+  req.on('data', (chunk: Buffer) => chunks.push(chunk))
+  req.on('end', () => {
+    const body = localScope(req.url ?? '', Buffer.concat(chunks))
+    const upstream = request(
+      new URL(req.url ?? '/', AI_TARGET),
+      { method: req.method, headers: { ...req.headers, ...AI_IDENTITY, host: AI_TARGET.host, 'content-length': body.length } },
+      (reply) => {
+        res.writeHead(reply.statusCode ?? 502, reply.headers)
+        reply.pipe(res)
+      },
+    )
+    upstream.on('error', () => res.writeHead(502).end())
+    res.on('close', () => upstream.destroy())
+    upstream.end(body)
+  })
+}
 
 export default defineConfig({
   plugins: [pluginReact()],
@@ -71,10 +137,11 @@ export default defineConfig({
     // `rsbuild dev` and `rsbuild preview`: /config/runtime.json from config/runtime.local.json.
     setup: ({ server }) => {
       server.middlewares.use((req, res, next) => {
+        if (AI_LOCAL && req.url?.startsWith('/api/v1/')) return proxyLocalAi(req, res)
         if (req.method !== 'GET' || req.url?.split('?')[0] !== '/config/runtime.json') return next()
         res.setHeader('content-type', 'application/json')
         res.setHeader('cache-control', 'no-cache')
-        res.end(readFileSync(RUNTIME_LOCAL))
+        res.end(runtimeConfig())
       })
     },
   },

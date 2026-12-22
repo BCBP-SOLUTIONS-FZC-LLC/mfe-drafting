@@ -1,0 +1,243 @@
+# The drafting remote as its real image (Dockerfile: build, then nginx on 8080).
+# web-shell, Keycloak and the APIs are not here. The standalone page at / is view-only.
+#
+#   export NODE_AUTH_TOKEN=$(gh auth token)   # read:packages, used only while building
+#   docker compose up --build -d
+#   open http://localhost:5004
+#
+# Port 5004 is also `npm run dev`'s: stop that first, or set DRAFTING_PORT.
+services:
+  drafting:
+    build:
+      context: .
+      args:
+        BUILD_VERSION: ${BUILD_VERSION:-dev}
+      secrets:
+        - npm_token
+    image: mfe-drafting:${BUILD_VERSION:-dev}
+    ports:
+      - '${DRAFTING_PORT:-5004}:8080'
+    # To use another runtime config (auth.signInUrl, the drafting.ai.live flag), mount it:
+    # volumes:
+    #   - ./my-runtime.json:/usr/share/nginx/html/config/runtime.json:ro
+    restart: unless-stopped
+
+  # ---- AI backend with real models, only with `docker compose --profile ai up -d` ----
+  # Local development only: the passwords and AWS keys are throwaway. Setup files in dev/ai/ are copies from
+  # llm-retrieval-generation. The first start downloads about 2.5 GB of models.
+  retrieval-generation:
+    profiles: [ai]
+    image: &rg-image ghcr.io/bcbp-solutions-fzc-llc/llm-retrieval-generation:main
+    platform: linux/amd64
+    ports:
+      - '${RG_PORT:-8095}:8080'
+    environment: &rg-env
+      APP_ENV: dev
+      CORPUS_DATABASE_URL: postgresql://rag_app_login:devpassword@pgbouncer:5432/llm_corpus
+      GENERATION_DATABASE_URL: postgresql://rag_app_login:devpassword@pgbouncer:5432/llm_generation
+      CORPUS_MIGRATION_DATABASE_URL: postgresql://rag_admin:devpassword@postgres:5432/llm_corpus
+      GENERATION_MIGRATION_DATABASE_URL: postgresql://rag_admin:devpassword@postgres:5432/llm_generation
+      PG_BOUNCER_MODE: 'true'
+      VALKEY_URL: redis://valkey:6379/0
+      QDRANT_URL: http://qdrant:6333
+      AWS_REGION: eu-west-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://floci:4566
+      S3_BUCKET: rag-artefacts
+      S3_REGION: eu-west-1
+      S3_ENDPOINT_URL: http://floci:4566
+      EVENTS_ENABLED: 'false'
+      GATEWAY_BASE_URL: http://agent-router:1975
+      # Keyword search reads Ingestion's view; the default is a test table that does not exist.
+      LEXICAL_CHUNKS_TABLE: ingestion.v_chunk_read_v1
+      # The default 90 ms is shorter than a CPU reranker needs, so its relevance filter would be skipped.
+      RERANK_DEADLINE_MS: '3000'
+      # Likewise the step that turns a draft instruction into a search query.
+      REFINER_QUERY_DEADLINE_MS: '10000'
+      REFINER_INSTRUCTION_DEADLINE_MS: '20000'
+    depends_on:
+      rg-migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_started }
+      qdrant: { condition: service_started }
+      floci: { condition: service_started }
+      agent-router: { condition: service_started }
+
+  rg-migrate:
+    profiles: [ai]
+    image: *rg-image
+    platform: linux/amd64
+    entrypoint: [python, -m, rag.infrastructure.persistence.migrate]
+    environment: *rg-env
+    depends_on:
+      pgbouncer: { condition: service_started }
+
+  postgres:
+    profiles: [ai]
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: rag_admin
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: llm_corpus
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./dev/ai/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h localhost -U rag_admin -d llm_corpus]
+      interval: 5s
+      retries: 20
+
+  pgbouncer:
+    profiles: [ai]
+    image: edoburu/pgbouncer:latest
+    environment:
+      DB_HOST: postgres
+      DB_USER: rag_app_login
+      DB_PASSWORD: devpassword
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    volumes:
+      - ./dev/ai/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  valkey:
+    profiles: [ai]
+    image: valkey/valkey:9.2.1-alpine
+
+  qdrant:
+    profiles: [ai]
+    image: qdrant/qdrant:v1.20.3
+    # Cluster mode: the services use custom shard keys, which a standalone Qdrant refuses.
+    environment:
+      QDRANT__CLUSTER__ENABLED: 'true'
+    command: [./entrypoint.sh, --uri, 'http://127.0.0.1:6335']
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  # A local stand-in for AWS (S3, SNS, SQS).
+  floci:
+    profiles: [ai]
+    image: floci/floci:2.6.0-compat
+    environment:
+      FLOCI_DEFAULT_REGION: eu-west-1
+      FLOCI_HOSTNAME: floci
+    volumes:
+      - ./dev/ai/init-floci.sh:/etc/floci/init/ready.d/init-floci.sh:ro
+
+  ollama:
+    profiles: [ai]
+    image: alpine/ollama:0.40.19
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      OLLAMA_KEEP_ALIVE: 24h
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 5s
+      retries: 20
+
+  ollama-pull:
+    profiles: [ai]
+    image: alpine/ollama:0.40.19
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: [sh, -c, 'ollama pull qwen2.5:1.5b && ollama pull llama3.2:1b && ollama pull nomic-embed-text']
+    depends_on:
+      ollama: { condition: service_healthy }
+
+  vllm-rerank:
+    profiles: [ai]
+    image: vllm/vllm-openai-cpu:v0.34.0
+    command: [cross-encoder/ms-marco-MiniLM-L-6-v2, --port, '8000']
+    shm_size: 512mb
+    environment:
+      VLLM_CPU_KVCACHE_SPACE: '1'
+    volumes:
+      - vllm_cache:/root/.cache/huggingface
+
+  agent-router:
+    profiles: [ai]
+    image: envoyproxy/ai-gateway-cli:v1.3.0
+    command: [run, /config/aigw-ollama.yaml]
+    volumes:
+      - ./dev/ai:/config:ro
+    depends_on:
+      ollama-pull: { condition: service_completed_successfully }
+
+  # ---- Ingestion's API (status and quarantine reads). It CANNOT take in a document: it has no upload route, and
+  # its queue consumer and parsers are not built.
+  llm-ingestion:
+    profiles: [ai]
+    image: &ing-image ghcr.io/bcbp-solutions-fzc-llc/llm-ingestion:main
+    platform: linux/amd64
+    ports:
+      - '${INGESTION_PORT:-8096}:8080'
+    environment: &ing-env
+      APP_ENV: dev
+      PG_BOUNCER_MODE: 'true'
+      DATABASE_URL: postgresql://ing_app_login:devpassword@pgbouncer:5432/llm_corpus
+      MIGRATION_DATABASE_URL: postgresql://rag_admin:devpassword@postgres:5432/llm_corpus
+      QDRANT_URL: http://qdrant:6333
+      KEY_SERVICE_BASE_URL: http://openbao:8200
+      GATEWAY_BASE_URL: http://agent-router:1975
+      RG_BASE_URL: http://retrieval-generation:8080
+    depends_on:
+      ingestion-migrate: { condition: service_completed_successfully }
+      openbao: { condition: service_started }
+    # The sample document and the script that indexes it.
+    volumes:
+      - ./dev/ai:/dev-ai:ro
+
+  # The shared database already exists, so Ingestion's login roles are added here, then its migrations run
+  # (after R&G's, as its setup requires).
+  ingestion-roles:
+    profiles: [ai]
+    image: postgres:19-alpine
+    entrypoint: [psql, -v, ON_ERROR_STOP=1, 'postgresql://rag_admin:devpassword@postgres:5432/llm_corpus', -f, /roles.sql]
+    volumes:
+      - ./dev/ai/ingestion-roles.sql:/roles.sql:ro
+    depends_on:
+      rg-migrate: { condition: service_completed_successfully }
+
+  ingestion-migrate:
+    profiles: [ai]
+    image: *ing-image
+    platform: linux/amd64
+    entrypoint: [python, -m, ingestion.infrastructure.migrate]
+    environment: *ing-env
+    depends_on:
+      ingestion-roles: { condition: service_completed_successfully }
+
+  # Dev mode: in memory, with a throwaway root token.
+  openbao:
+    profiles: [ai]
+    image: openbao/openbao:2.7.3
+    command: [server, -dev]
+    cap_add: [IPC_LOCK]
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: ing-dev-root
+      BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+
+  # ---- Pulled, not configured: they need settings (and a workflow engine) this file does not have yet ----
+  llm-workers-generation:
+    profiles: [unconfigured]
+    image: ghcr.io/bcbp-solutions-fzc-llc/llm-workers-generation:main
+    platform: linux/amd64
+
+  llm-retrieval-generation-workers:
+    profiles: [unconfigured]
+    image: ghcr.io/bcbp-solutions-fzc-llc/llm-retrieval-generation-workers:main
+    platform: linux/amd64
+
+secrets:
+  npm_token:
+    environment: NODE_AUTH_TOKEN
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  ollama_data:
+  vllm_cache:

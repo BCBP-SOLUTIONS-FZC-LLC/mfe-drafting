@@ -96,4 +96,9 @@ export type SectionTarget = {
 }
 
 /** The provenance Tender stores with an accepted AI version (LLM-UX-4). */
-export type AiProvenance = { artefactId: string; artefactVersionId?: string }
+export type AiProvenance = {
+  artefactId: string
+  artefactVersionId?: string
+  /** The artefact holds one rewritten passage, not the Section, so the Section cannot be regenerated from it. */
+  passage?: boolean
+}
