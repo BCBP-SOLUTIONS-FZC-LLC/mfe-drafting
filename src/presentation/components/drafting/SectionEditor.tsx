@@ -93,17 +93,24 @@ export function SectionEditor({ ref, content, editable, label, marker, onChange,
     },
   })
 
+  // When React reconnects effects (Suspense, Activity) after Tiptap destroyed the editor, one render and one
+  // round of effects see it gone (null, or no schema) before the new one arrives.
+  const live = Boolean(editor?.schema)
+
   useEffect(() => {
+    if (!editor?.schema) return
     editor.setEditable(editable, false)
   }, [editor, editable])
 
   // The body changed outside the editor (Ask AI, discard): load it. Typing already matches, so the caret stays.
   useEffect(() => {
+    if (!editor?.schema) return
     if (editor.schema.nodeFromJSON(content).eq(editor.state.doc)) return
     editor.commands.setContent(content, { emitUpdate: false })
   }, [editor, content])
 
   useEffect(() => {
+    if (!editor?.schema) return
     editor.view.dispatch(editor.state.tr.setMeta(previewKey, { preview }))
   }, [editor, preview])
 
@@ -133,11 +140,11 @@ export function SectionEditor({ ref, content, editable, label, marker, onChange,
     [editor],
   )
 
-  const words = readTexts(editor).join(' ').split(/\s+/).filter(Boolean).length
+  const words = live ? readTexts(editor).join(' ').split(/\s+/).filter(Boolean).length : 0
   return (
     <div className="rounded-md border border-aura-border">
       <div className="sticky top-0 z-20 flex flex-wrap items-center justify-center gap-1 rounded-t-md border-b border-aura-border bg-white px-3 py-2 text-xs dark:bg-aura-surface">
-        {editable ? <EditorToolbar editor={editor} zoom={zoom} onZoom={setZoom} /> : null}
+        {editable && live ? <EditorToolbar editor={editor} zoom={zoom} onZoom={setZoom} /> : null}
         {!editable ? <span className="text-aura-muted">{t('editor.readOnly')}</span> : null}
         <span className="ms-auto text-aura-muted">{t('editor.words', { n: words })}</span>
       </div>

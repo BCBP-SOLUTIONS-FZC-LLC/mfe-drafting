@@ -6,6 +6,10 @@ Nothing is tagged yet. `package.json` `version` is `0.0.0`. Everything that is t
 
 ## [Unreleased]
 
+### Fixed
+
+- Section workspace no longer fails with "Something went wrong" when React reconnects the editor's effects after Tiptap has destroyed the editor (`editor.schema` null).
+
 ### Changed
 
 - Local development: `docker-compose.yml` serves the image and, with the `ai` profile, runs R&G with local models; `dev/ai/` seeds fictional sample documents. `DRAFTING_AI_LOCAL=1` connects the dev server's Ask AI to it. Nothing here is part of a build.
