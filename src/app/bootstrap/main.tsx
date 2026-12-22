@@ -8,6 +8,7 @@ import '@fontsource-variable/inter'
 import { MFEErrorBoundary } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import App from '../App'
 import { APP_ID } from '../../shared/constants/app'
+import { grantDevWriteAccess } from '../../infrastructure/auth/devAccess'
 import { enableQueryScenarios } from '../../infrastructure/fixtures/generationStream'
 import { startStandalone } from '../../infrastructure/configuration/standalone'
 import { readStoredAppTheme } from '../../infrastructure/storage/themePreference'
@@ -23,7 +24,9 @@ if (!root) {
 }
 
 // No shell here: set the page identity and runtime config first (startStandalone never rejects).
-void startStandalone().then(() =>
+void startStandalone().then(() => {
+  // Dev server only: ?canWrite=1 allows editing and Ask AI.
+  if (import.meta.env.DEV) grantDevWriteAccess(window.location.search)
   createRoot(root).render(
     <StrictMode>
       {/* Standalone has no shell RemoteBoundary: the SDK's boundary logs a render error and shows its fallback instead of a blank page. */}
@@ -31,5 +34,5 @@ void startStandalone().then(() =>
         <App />
       </MFEErrorBoundary>
     </StrictMode>,
-  ),
-)
+  )
+})

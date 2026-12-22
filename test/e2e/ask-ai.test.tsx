@@ -145,7 +145,7 @@ describe('Ask AI streams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check the result' }))
     expect(await screen.findByText('Supported')).toBeInTheDocument()
     await waitFor(() => expect(insertBtn()).toBeEnabled())
-    expect(screen.getByText(/build and transition activities/)).toBeInTheDocument()
+    expect(within(screen.getByRole('complementary', { name: 'AI Assistant' })).getByText(/build and transition activities/)).toBeInTheDocument()
   })
 
   it('shows degradation, the disclaimer, a clamped grade and a fact conflict', async () => {
@@ -330,7 +330,7 @@ describe('sparse verdicts and stored text', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     expect(await screen.findByText('Supported')).toBeInTheDocument()
-    const drawer = within(screen.getByRole('dialog'))
+    const drawer = within(screen.getByRole('complementary', { name: 'AI Assistant' }))
     expect(drawer.queryByText(/^Version \d/)).not.toBeInTheDocument()
     expect(drawer.queryByText(/Sources searched/)).not.toBeInTheDocument()
   })
@@ -339,7 +339,7 @@ describe('sparse verdicts and stored text', () => {
     mount(sparse({ ...base, sectionVersionNo: 3 }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
-    const drawer = within(await screen.findByRole('dialog'))
+    const drawer = within(await screen.findByRole('complementary', { name: 'AI Assistant' }))
     expect(await drawer.findByText('Section version 3')).toBeInTheDocument()
     expect(drawer.queryByText(/^Version \d/)).not.toBeInTheDocument()
   })

@@ -1,3 +1,4 @@
+import type { DocumentFiles } from '../application/ports/documentFiles'
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ArtefactContent } from '../application/ports/artefactContent'
 import type { GenerationStream } from '../application/ports/generationStream'
@@ -40,6 +41,7 @@ export type Dependencies = {
   artefacts: ArtefactContent
   /** R-5 sets, kept for the session. */
   sources: RetrievalSetCache
+  documents: DocumentFiles
   session: DraftingSession
 }
 

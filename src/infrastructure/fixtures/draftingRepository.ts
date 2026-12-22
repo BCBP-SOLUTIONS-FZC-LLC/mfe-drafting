@@ -1,16 +1,21 @@
 // Session copy of the drafting fixtures. Writes update this snapshot for the rest of the tab.
 // A reload starts from the fixtures again: there is no drafting API yet.
 import type { AiProvenance } from '../../domain/entities/generation'
+import { blockTexts, paragraphNode, type RichNode } from '../../domain/entities/richText'
 import type { ApprovalRecord, DraftingSnapshot, GenerationJob, SectionWorkspace } from '../../domain/entities/drafting'
 import type { DraftingRepository, LoadOptions } from '../../domain/repositories'
-import { alignToLatest, openCommentFeed, toSectionSummary, versionConflict } from '../../domain/rules/section'
+import { alignToLatest, openCommentFeed, splitParagraphs, toSectionSummary, versionConflict } from '../../domain/rules/section'
 import { createSnapshot } from './snapshot'
 
 function read<T>(o: LoadOptions, value: T): Promise<T> {
   return o.signal.aborted ? Promise.reject(o.signal.reason) : Promise.resolve(value)
 }
 
+type Body = Pick<SectionWorkspace, 'paragraphs' | 'content' | 'aiProvenance' | 'editedSinceCheck'>
+
 export class FixtureDraftingRepository implements DraftingRepository {
+  /** The body as last saved, kept for each Section with unsaved text, so Discard can restore it. */
+  private readonly savedBodies = new Map<string, Body>()
   private snapshot: DraftingSnapshot = createSnapshot()
   private readonly listeners = new Set<() => void>()
 
@@ -20,6 +25,7 @@ export class FixtureDraftingRepository implements DraftingRepository {
   }
 
   reset(): void {
+    this.savedBodies.clear()
     this.commit(createSnapshot())
   }
 
@@ -34,6 +40,16 @@ export class FixtureDraftingRepository implements DraftingRepository {
     const next = change(structuredClone(current))
     this.commit({ ...this.snapshot, sections: this.snapshot.sections.map((section) => (section.id === id ? next : section)) })
     return next
+  }
+
+  private changeBody(id: string, change: (current: SectionWorkspace) => Body): void {
+    this.updateSection(id, (current) => {
+      if (!this.savedBodies.has(id)) {
+        const { paragraphs, content, aiProvenance, editedSinceCheck } = current
+        this.savedBodies.set(id, { paragraphs, content, aiProvenance, editedSinceCheck })
+      }
+      return { ...current, ...change(current), editedSinceCheck: true }
+    })
   }
 
   currentSections() {
@@ -88,15 +104,19 @@ export class FixtureDraftingRepository implements DraftingRepository {
     const section = this.currentSection(id)
     if (!section) return 'missing' as const
     if (versionConflict(section)) return 'conflict' as const
+    this.savedBodies.delete(id)
     this.updateSection(id, alignToLatest)
     return 'saved' as const
   }
 
   discardSection(id: string) {
-    this.updateSection(id, alignToLatest)
+    const saved = this.savedBodies.get(id)
+    this.savedBodies.delete(id)
+    this.updateSection(id, (current) => alignToLatest({ ...current, ...saved }))
   }
 
   mergeSection(id: string) {
+    this.savedBodies.delete(id)
     this.updateSection(id, alignToLatest)
   }
 
@@ -104,19 +124,30 @@ export class FixtureDraftingRepository implements DraftingRepository {
     this.updateSection(id, (current) => ({ ...current, viewingVersion: version }))
   }
 
+  editBody(id: string, content: RichNode) {
+    this.changeBody(id, () => ({ content, paragraphs: blockTexts(content) }))
+  }
+
+  markPassage(id: string, provenance: AiProvenance) {
+    this.changeBody(id, (current) => ({ paragraphs: current.paragraphs, aiProvenance: provenance }))
+  }
+
   insertParagraph(id: string, text: string, provenance?: AiProvenance) {
-    this.updateSection(id, (current) => ({
-      ...current,
-      paragraphs: [...current.paragraphs, text],
-      ...(provenance ? { aiProvenance: provenance } : {}),
-    }))
+    this.changeBody(id, (current) => {
+      const added = splitParagraphs(text)
+      const { content } = current
+      return {
+        paragraphs: [...current.paragraphs, ...added],
+        ...(content ? { content: { ...content, content: [...(content.content ?? []), ...added.map(paragraphNode)] } } : {}),
+        ...(provenance ? { aiProvenance: provenance } : {}),
+      }
+    })
   }
 
   replaceBody(id: string, text: string, provenance?: AiProvenance) {
-    const paragraphs = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
-    this.updateSection(id, (current) => ({
-      ...current,
-      paragraphs: paragraphs.length ? paragraphs : [text],
+    this.changeBody(id, () => ({
+      paragraphs: splitParagraphs(text),
+      content: undefined,
       ...(provenance ? { aiProvenance: provenance } : {}),
     }))
   }
