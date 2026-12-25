@@ -1,7 +1,7 @@
 # Pin base images to SHA digests for reproducible, supply-chain-safe builds.
 # CI (.github/workflows/ci.yml) runs lint, the typecheck and the test suite.
 # Keep these FROM lines on a digest. A floating tag is not reproducible.
-FROM node:25-bookworm@sha256:78839ac448c23517f8eab2e8f7943d9b4f73979eb7f8bed2c73dbf72ff869e7b AS builder
+FROM node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be AS builder
 
 WORKDIR /app
 
